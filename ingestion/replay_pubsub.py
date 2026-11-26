@@ -24,10 +24,21 @@ sql/streaming/, suba o job de novo (pipeline/deploy.sh) e use --permitir-voltar.
 Com --saida ARQUIVO.jsonl, nada vai para o Pub/Sub: as mensagens são gravadas
 num arquivo, que pipeline/run_local.sh --offline lê (teste sem nuvem).
 
+Com --topico, publica em outro tópico (por exemplo TOPICO_TESTE), para testar
+o replay sem que nenhum foco chegue ao Dataflow de produção.
+
+No Cloud Run Job job-replay-focos (infra/11_cloud_run_jobs.sh), o estado fica
+em /tmp e some a cada execução; quem impede repetir um dia é a DAG de
+ingestão, pela tabela ops_replays. O script termina com código 1 se alguma
+mensagem não foi confirmada ou se foi interrompido (Ctrl+C ou SIGTERM do
+Cloud Run), para o Airflow marcar a execução como falha.
+
 Uso (a partir da raiz do repositório):
     bash ingestion/run.sh replay_pubsub --inicio 2026-10-01 --fim 2026-10-03
     bash ingestion/run.sh replay_pubsub --inicio 2026-10-01 --fator 1200 --fracao-invalidas 0.02
     bash ingestion/run.sh replay_pubsub --inicio 2026-10-01 --fim 2026-10-07 --somente-contar
+    # tópico de teste, sem chegar ao Dataflow
+    bash ingestion/run.sh replay_pubsub --inicio 2026-10-01 --max-mensagens 50 --topico focos-replay-teste
     # teste rápido: 200 focos, um a cada 0,1 s, mais 5% de cópias inválidas
     bash ingestion/run.sh replay_pubsub --inicio 2026-10-01 --max-mensagens 200 \\
         --intervalo-fixo 0.1 --fracao-invalidas 0.05
@@ -43,6 +54,7 @@ import itertools
 import json
 import os
 import random
+import signal
 import sys
 import threading
 import time
@@ -70,7 +82,11 @@ LOTE_MAX_LATENCIA_S = 0.05
 LIMITE_PENDENTES = 2000  # Mensagens ainda não confirmadas antes de o envio esperar
 ESPERA_CONFIRMACOES_S = 60  # Tempo máximo, no fim, para o Pub/Sub confirmar o último lote
 
-ARQUIVO_ESTADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".replay_state.json")
+# No contêiner do Job, REPLAY_ARQUIVO_ESTADO aponta para /tmp (a pasta do código é só leitura)
+ARQUIVO_ESTADO = os.environ.get(
+    "REPLAY_ARQUIVO_ESTADO", os.path.join(os.path.dirname(os.path.abspath(__file__)), ".replay_state.json")
+)
+CODIGO_FALHA = 1  # Código de saída com falha de envio ou interrupção
 
 CAMPO_ARQUIVO_DADOS = "data"  # Formato de --saida: uma mensagem por linha,
 CAMPO_ARQUIVO_ATRIBUTOS = "attributes"  # {"data": corpo, "attributes": {...}}
@@ -220,10 +236,11 @@ def resumir(focos, grupos, esperas, args) -> None:
     print(f"Duração estimada: {formatar_duracao(duracao)}")
 
 
-def publicar(grupos, esperas, args) -> dict[str, int]:
+def criar_publicador():
+    """Cliente do Pub/Sub com lotes e controle de fluxo (os testes trocam por um falso)."""
     from google.cloud import pubsub_v1  # Importado aqui: o modo --saida não precisa da biblioteca
 
-    publicador = pubsub_v1.PublisherClient(
+    return pubsub_v1.PublisherClient(
         batch_settings=pubsub_v1.types.BatchSettings(max_messages=LOTE_MAX_MENSAGENS, max_latency=LOTE_MAX_LATENCIA_S),
         publisher_options=pubsub_v1.types.PublisherOptions(
             flow_control=pubsub_v1.types.PublishFlowControl(
@@ -232,9 +249,28 @@ def publicar(grupos, esperas, args) -> dict[str, int]:
             )
         ),
     )
-    topico = publicador.topic_path(PROJECT_ID, TOPICO)
+
+
+def _interromper_no_sigterm(numero_sinal, quadro) -> None:
+    """O Cloud Run manda SIGTERM no timeout ou no cancelamento do Job.
+
+    Vira KeyboardInterrupt, o mesmo caminho do Ctrl+C: o que está na fila é
+    enviado, o último horário é gravado e a saída é de falha.
+    """
+    raise KeyboardInterrupt
+
+
+def publicar(grupos, esperas, args) -> dict[str, int]:
+    """Publica os focos em args.topico e devolve a contagem.
+
+    O estado (último horário publicado) só é gravado no tópico de produção: um
+    teste no tópico de teste não pode bloquear o replay de verdade.
+    """
+    publicador = criar_publicador()
+    topico = publicador.topic_path(PROJECT_ID, args.topico)
+    producao = args.topico == TOPICO
     sorteio = random.Random(SEMENTE_ALEATORIA)
-    contagem = {"focos": 0, "invalidas": 0, "falhas": 0}
+    contagem = {"focos": 0, "invalidas": 0, "falhas": 0, "interrompido": 0}
     trava = threading.Lock()
     pendentes = []  # Envios ainda sem confirmação, para esperar por eles no fim
 
@@ -266,6 +302,7 @@ def publicar(grupos, esperas, args) -> dict[str, int]:
             if args.intervalo_fixo is None:
                 time.sleep(espera)
     except KeyboardInterrupt:
+        contagem["interrompido"] = 1
         print("\nInterrompido. Enviando o que já estava na fila...")
     finally:
         publicador.stop()  # Envia o que estiver pendente, mas não espera
@@ -274,7 +311,7 @@ def publicar(grupos, esperas, args) -> dict[str, int]:
         _, sem_confirmacao = concurrent.futures.wait(pendentes, timeout=ESPERA_CONFIRMACOES_S)
         with trava:
             contagem["falhas"] += len(sem_confirmacao)
-        if ultimo_publicado is not None:
+        if ultimo_publicado is not None and producao:
             gravar_ultimo_instante(ultimo_publicado)
 
     duracao = time.monotonic() - inicio
@@ -283,7 +320,8 @@ def publicar(grupos, esperas, args) -> dict[str, int]:
         f"{formatar_duracao(duracao)} ({contagem['falhas']} falhas de envio)"
     )
     if ultimo_publicado is not None:
-        print(f"Último horário publicado: {ultimo_publicado:%Y-%m-%d %H:%M} (gravado em {ARQUIVO_ESTADO})")
+        destino_estado = f"gravado em {ARQUIVO_ESTADO}" if producao else "tópico de teste: estado não gravado"
+        print(f"Último horário publicado: {ultimo_publicado:%Y-%m-%d %H:%M} ({destino_estado})")
     return contagem
 
 
@@ -335,6 +373,11 @@ def main() -> None:
         help="fração dos focos que ganha também uma cópia estragada (0 a 1)",
     )
     parser.add_argument("--somente-contar", action="store_true", help="mostra o plano sem publicar nada")
+    parser.add_argument(
+        "--topico",
+        default=TOPICO,
+        help=f"tópico de destino (padrão: {TOPICO}); use o TOPICO_TESTE do config.env para testar",
+    )
     parser.add_argument("--saida", help="grava as mensagens neste arquivo .jsonl em vez de publicar (teste sem nuvem)")
     parser.add_argument(
         "--permitir-voltar",
@@ -369,8 +412,12 @@ def main() -> None:
 
     if not PROJECT_ID:
         sys.exit("ERRO: PROJECT_ID não definido. Rode via ingestion/run.sh.")
-    conferir_volta_no_tempo(grupos[0][0], args.permitir_voltar)
-    publicar(grupos, esperas, args)
+    if args.topico == TOPICO:
+        conferir_volta_no_tempo(grupos[0][0], args.permitir_voltar)
+    signal.signal(signal.SIGTERM, _interromper_no_sigterm)
+    contagem = publicar(grupos, esperas, args)
+    if contagem["falhas"] or contagem["interrompido"]:
+        sys.exit(CODIGO_FALHA)
 
 
 if __name__ == "__main__":

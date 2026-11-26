@@ -9,6 +9,7 @@ trabalham com os mesmos CSVs e dividem as constantes e a leitura em `common.py`.
 | `replay_pubsub.py` | Cloud Storage -> Pub/Sub | Publica os focos dos diários em ordem de detecção, simulando o tempo real (produtor do streaming) |
 | `common.py` | - | Nomes do bucket, das pastas e dos arquivos, e leitura de CSV local ou `gs://` |
 | `run.sh` | - | Carrega `config.env` e roda um dos scripts |
+| `Dockerfile` | - | Imagem dos dois [Cloud Run Jobs](#cloud-run-jobs-trabalho-final) |
 
 Os dois scripts também rodam sem nuvem nenhuma, gravando numa pasta local.
 Veja [Teste sem nuvem](#teste-sem-nuvem).
@@ -18,6 +19,12 @@ Veja [Teste sem nuvem](#teste-sem-nuvem).
 
 ```bash
 pip install -r ingestion/requirements.txt
+```
+
+Testes (sem nuvem, com o Pub/Sub simulado):
+
+```bash
+cd ingestion && pip install -r requirements-dev.txt && python -m pytest
 ```
 
 
@@ -120,6 +127,11 @@ bash ingestion/run.sh replay_pubsub --inicio 2026-10-01 --max-mensagens 200 \
 | `--somente-contar` | - | Mostra o plano sem publicar |
 | `--permitir-voltar` | - | Aceita um período anterior ao último publicado |
 | `--saida` | - | Grava as mensagens num arquivo `.jsonl` em vez de publicar |
+| `--topico` | `TOPICO` | Outro tópico. Com `TOPICO_TESTE` (`focos-replay-teste`), testa sem chegar ao Dataflow e sem gravar o estado |
+
+O replay termina com código 1 se alguma mensagem não foi confirmada pelo
+Pub/Sub ou se foi interrompido (Ctrl+C, ou SIGTERM quando o Cloud Run Job
+estoura o tempo ou é cancelado). Assim o Airflow vê a execução como falha.
 
 
 ### Mensagens inválidas
@@ -150,6 +162,53 @@ bash sql/run_sql.sh sql/streaming/*.sql   # Recria as 3 tabelas vazias
 bash pipeline/deploy.sh
 bash ingestion/run.sh replay_pubsub --inicio 2026-10-01 --permitir-voltar
 ```
+
+Dentro do Cloud Run Job, o estado fica em `/tmp` (variável
+`REPLAY_ARQUIVO_ESTADO`) e some a cada execução. Ali, quem impede repetir um
+dia é a DAG `focos_ingestao_diaria`, pela tabela `ops_replays`. Por isso
+ninguém publica no tópico de produção à mão: para testar, use `--topico
+focos-replay-teste`.
+
+
+## Cloud Run Jobs (Trabalho Final)
+
+Os dois scripts rodam como Cloud Run Jobs, disparados pelo Airflow. Uma
+imagem só (`Dockerfile` desta pasta, `JOBS_IMAGEM` em `config.env`) serve aos
+dois; o script vem no comando de cada Job, e os argumentos vêm em cada
+execução. Criar ou atualizar: `bash infra/11_cloud_run_jobs.sh`, depois de o
+dono do projeto rodar `bash infra/12_permissoes_final.sh`, que cria a conta
+`sa-jobs-focos` e dá os papéis.
+
+| Job | Script | Argumentos padrão | Novas tentativas | Tempo máximo |
+|---|---|---|---|---|
+| `job-download-inpe` | `download_inpe.py` | `--tipo diario` (diários desde `DIA_INICIO`) | 2 (é idempotente) | `JOB_DOWNLOAD_TIMEOUT` (30 min) |
+| `job-replay-focos` | `replay_pubsub.py` | Nenhum: sem `--inicio`, a execução falha | **0**: repetir duplicaria focos | `JOB_REPLAY_TIMEOUT` (1 h) |
+
+Os argumentos de uma execução substituem os padrões:
+
+```bash
+# Baixa um dia (rodar de novo não baixa outra vez)
+gcloud run jobs execute job-download-inpe --region=us-central1 --wait \
+  --args=--tipo,diario,--inicio,2026-11-25
+
+# Conta os focos de um dia sem publicar
+gcloud run jobs execute job-replay-focos --region=us-central1 --wait \
+  --args=--inicio,2026-11-25,--somente-contar
+
+# Publica 50 focos no tópico de TESTE e confere as mensagens
+gcloud run jobs execute job-replay-focos --region=us-central1 --wait \
+  --args=--inicio,2026-11-25,--max-mensagens,50,--intervalo-fixo,0.01,--topico,focos-replay-teste
+gcloud pubsub subscriptions pull focos-replay-teste-leitura --limit=5 --auto-ack
+
+# Execuções e logs
+gcloud run jobs executions list --job=job-replay-focos --region=us-central1
+```
+
+O Airflow (Frente C) manda os argumentos pelo `CloudRunExecuteJobOperator`,
+com `overrides={"container_overrides": [{"args": [...]}]}`. A conta
+`sa-airflow-focos` precisa de `roles/run.jobsExecutorWithOverrides` nos dois
+Jobs e de `roles/run.viewer` para ler o estado das execuções. O script da
+Frente C (`orchestration/infra/`) dá esses papéis.
 
 
 ## Teste sem nuvem

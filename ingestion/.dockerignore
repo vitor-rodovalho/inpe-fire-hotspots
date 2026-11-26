@@ -1,0 +1,11 @@
+# Só requirements.txt e os três .py entram na imagem
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.replay_state.json
+tests/
+*.md
+*.sh
+pytest.ini
+requirements-dev.txt
