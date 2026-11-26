@@ -19,6 +19,14 @@ set +a
 # Nomes derivados (não precisam ser editados)
 SA_DATAFLOW_EMAIL="${SA_DATAFLOW}@${PROJECT_ID}.iam.gserviceaccount.com"
 SA_API_EMAIL="${SA_API}@${PROJECT_ID}.iam.gserviceaccount.com"
+SA_JOBS_EMAIL="${SA_JOBS}@${PROJECT_ID}.iam.gserviceaccount.com"
+SA_AIRFLOW_EMAIL="${SA_AIRFLOW}@${PROJECT_ID}.iam.gserviceaccount.com"
+SA_PAINEL_EMAIL="${SA_PAINEL}@${PROJECT_ID}.iam.gserviceaccount.com"
+
+# Token da API guardado no Secret Manager (infra/10_segredo_token.sh)
+ler_token_segredo() {
+  gcloud secrets versions access latest --secret="${SEGREDO_API_TOKEN}" 2>/dev/null
+}
 
 # URL pública da API no formato fixo do Cloud Run (serviço-número.região.run.app).
 # É a mesma em todo deploy, ao contrário da de status.url (com hash), e é a que
