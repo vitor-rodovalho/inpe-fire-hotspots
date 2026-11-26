@@ -149,7 +149,20 @@ class Modelo:
 
     def codificar(self, linha: dict[str, Any]) -> np.ndarray:
         """Variáveis nomeadas para o vetor que o Booster exportado espera."""
-        return np.array([[variavel.codificar(linha[variavel.nome]) for variavel in self.variaveis]])
+        return self.codificar_varias([linha])
+
+    def codificar_varias(self, linhas: list[dict[str, Any]]) -> np.ndarray:
+        """Uma linha da matriz por foco, cada uma montada como em codificar()."""
+        return np.array(
+            [[variavel.codificar(linha[variavel.nome]) for variavel in self.variaveis] for linha in linhas],
+            dtype=np.float64,
+        )
+
+    def probabilidades(self, linhas: list[dict[str, Any]]) -> np.ndarray:
+        """Probabilidade de cada foco, numa só chamada ao Booster (o lote inteiro de uma vez)."""
+        if not linhas:
+            return np.empty(0)
+        return self.booster.inplace_predict(self.codificar_varias(linhas))[:, self.coluna_intenso]
 
     def probabilidade(self, linha: dict[str, Any]) -> float:
-        return float(self.booster.inplace_predict(self.codificar(linha))[0, self.coluna_intenso])
+        return float(self.probabilidades([linha])[0])
