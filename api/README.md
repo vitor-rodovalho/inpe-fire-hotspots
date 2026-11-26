@@ -1,4 +1,4 @@
-# API foco intenso (Frente D)
+# API foco intenso (Frente B)
 
 API REST que recebe um foco de calor, real ou hipotético, e devolve a
 probabilidade de ele ser intenso. O modelo é o boosted tree do BigQuery ML
@@ -6,16 +6,59 @@ probabilidade de ele ser intenso. O modelo é o boosted tree do BigQuery ML
 FastAPI no Cloud Run como `api-foco-intenso`.
 
 ```
-POST /predict  Authorization: Bearer <token>
-               {"satelite": "NOAA-20", "data_hora_gmt": "2026-10-14T18:42:00Z", ...}
-            -> {"probabilidade_intenso": 0.7132, "intenso": true, "versao_modelo": "foco_intenso_v1"}
-GET  /health   {"status": "ok", "versao_modelo": "foco_intenso_v1"}   (aberto)
-GET  /docs     Swagger, com o botão Authorize para o token        (aberto)
+POST /predict       Authorization: Bearer <token>
+                    {"satelite": "NOAA-20", "data_hora_gmt": "2026-10-14T18:42:00Z", ...}
+                 -> {"probabilidade_intenso": 0.7132, "intenso": true, "versao_modelo": "foco_intenso_v1"}
+POST /predict/lote  Authorization: Bearer <token>        (até 500 focos, usado pelo Dataflow)
+                    {"focos": [{"id": "...", "satelite": "NOAA-20", ...}, ...]}
+                 -> {"versao_modelo": "foco_intenso_v1",
+                     "itens": [{"id": "...", "status": "ok", "probabilidade_intenso": 0.7132,
+                                "intenso": true, "erro": null}, ...]}
+GET  /health        {"status": "ok", "versao_modelo": "foco_intenso_v1"}   (aberto)
+GET  /docs          Swagger, com o botão Authorize para o token        (aberto)
 ```
 
 Toda resposta traz o cabeçalho `X-Tempo-Processamento-Ms`, o tempo gasto
-dentro da API, sem a rede. Paridade e latência medidas no Cloud Run:
-[docs/api_evidence.md](../docs/api_evidence.md).
+dentro da API, sem a rede. Paridade, carga por tamanho de lote e latência em
+produção: [docs/api_evidence.md](../docs/api_evidence.md).
+
+## Lote: `POST /predict/lote`
+
+É a rota que o passo `Inferir` do Dataflow chama (Frente A). Uma requisição
+leva até 500 focos, e o modelo é chamado **uma vez** para o lote inteiro (uma
+matriz, não um laço): no teste local, 500 focos levam uns 20 ms dentro da API.
+
+| Regra | Comportamento |
+|---|---|
+| Cada item | A entrada de `/predict` mais o `id` do foco. Campos a mais são ignorados: a linha da Silver vai como está, inclusive com o horário no formato `"2026-10-14 18:42:00.000000 UTC"` |
+| Resposta | Um item por foco enviado, **na mesma ordem**, com `id`, `status`, `probabilidade_intenso`, `intenso` e `erro` (nulo quando `ok`) |
+| `status` | `ok`; `satelite_desconhecido` (fora de `satelites`); `entrada_invalida` (sem `id`, coordenada fora do Brasil, `risco_fogo` fora de 0 a 1, bioma desconhecido, campo obrigatório faltando). Fora de `ok`, a previsão vem nula e `erro` diz o motivo |
+| Um item ruim | Não derruba o lote: vira status no próprio item |
+| 422 no lote inteiro | Só com corpo malformado: sem `focos`, não é lista, lista vazia, mais de 500 itens ou item que não é objeto |
+| 401 | Sem token ou com token errado, antes de olhar o corpo |
+
+O tamanho que o Dataflow usa (`API_TAMANHO_LOTE` em `config.env`) sai do
+teste de carga (`teste_carga.py`).
+
+Para a Frente A desenvolver sem nuvem, a API roda local sem token (dublê):
+`cd api && python modelo_provisorio/treinar.py && uvicorn app.main:app --port 8080`.
+Use `http://127.0.0.1:8080` (no Windows, `localhost` tenta IPv6 antes e
+atrasa cada chamada em 2 s).
+
+## Logs estruturados
+
+Cada requisição gera uma linha JSON (`app/registro.py`), que o Cloud Run guarda
+em `jsonPayload`: `rota`, `metodo`, `status` e `tempo_ms`; no lote, também
+`tamanho_lote`, `itens_ok`, `itens_satelite_desconhecido`,
+`itens_entrada_invalida` e `versao_modelo`. Para ver os últimos lotes:
+
+```bash
+gcloud logging read 'resource.labels.service_name="api-foco-intenso" AND jsonPayload.rota="/predict/lote"' \
+  --limit=5 --format="table(timestamp, jsonPayload.tamanho_lote, jsonPayload.tempo_ms, jsonPayload.itens_ok)"
+```
+
+`latencia_producao.py` resume esses logs (tamanho médio de lote, p50 e p95)
+durante um replay de verdade, para o slide de desempenho.
 
 ## Subir tudo com um comando
 
@@ -41,8 +84,9 @@ mensagem traz o comando que o dono do projeto precisa rodar.
 ```
 app/
   main.py      Rotas e carregamento do modelo quando o contêiner sobe
-  auth.py      Token fixo exigido em POST /predict (401 sem ele)
-  schemas.py   Contrato: campos, tipos e faixas válidas (fora delas, 422)
+  auth.py      Token fixo exigido em POST /predict e /predict/lote (401 sem ele)
+  schemas.py   Contrato: campos, tipos e faixas válidas (fora delas, 422 ou entrada_invalida no lote)
+  registro.py  Logs em JSON, uma linha por requisição
   features.py  Entrada -> variáveis do modelo, calculadas como na Gold
   modelo.py    Lê o pacote (pasta local ou gs://) e monta o vetor como o ML.PREDICT
   config.py    Variáveis de ambiente
@@ -50,8 +94,10 @@ modelo_provisorio/
   treinar.py   Modelo de teste no formato do export, com dados sintéticos
 tests/         pytest, sem nuvem
 montar_pacote_v1.py   C5: export do modelo real, paridade e publicação do pacote
-testar_api.py         Testa a API no ar: token (401), paridade, erros 422 e latência
-cliente_api.py        Chamada HTTP e leitura do token, usado por testar_api.py e scripts/demo.py
+testar_api.py         Testa a API no ar: token (401), paridade (avulso e em lote), erros 422 e latência
+teste_carga.py        Latência de /predict/lote com lotes de 50, 200 e 500 (p50 e p95)
+latencia_producao.py  Resume os logs dos lotes que o Dataflow mandou (tamanho médio, p50 e p95)
+cliente_api.py        Chamada HTTP, leitura do token e gravação das seções de docs/api_evidence.md
 ```
 
 ## Contrato
@@ -81,9 +127,10 @@ não recebe nem os erros de validação. `/health` e `/docs` continuam abertos.
 
 | Onde | Como |
 |---|---|
-| Guardado | `API_TOKEN` em `config.local.env`, que não vai para o GitHub. O `subir_api.sh` reaproveita o do serviço no ar ou gera um novo (`secrets.token_hex(32)`) |
-| No Cloud Run | Variável de ambiente `API_TOKEN`, passada pelo `deploy.sh`, que recusa publicar sem ela |
-| Nos scripts | `testar_api.py`, `scripts/demo.py` e `medir_latencia.sh` leem sozinhos: `API_TOKEN`, `config.local.env` ou o próprio serviço, pelo `gcloud` |
+| Guardado | Segredo `api-foco-intenso-token` no **Secret Manager** (`SEGREDO_API_TOKEN`), criado por `infra/10_segredo_token.sh`, que reaproveita o token do Trabalho 2. Cópia pessoal em `config.local.env`, fora do GitHub |
+| No Cloud Run | `--set-secrets=API_TOKEN=api-foco-intenso-token:latest` no `deploy.sh`, que recusa publicar sem o segredo. O token não passa por nenhum script nem aparece na configuração do serviço |
+| Quem lê | As contas da API, do Dataflow, do Airflow e do painel, cada uma com `roles/secretmanager.secretAccessor` só nesse segredo (`infra/12_permissoes_final.sh`, rodado pelo dono do projeto) |
+| Nos scripts | `testar_api.py`, `teste_carga.py`, `scripts/demo.py` e `medir_latencia.sh` leem sozinhos: `API_TOKEN`, `config.local.env` ou o segredo, pelo `gcloud` |
 | No Swagger | Botão **Authorize** em `/docs`, colando só o token |
 | No Postman | Aba Authorization, tipo **Bearer Token** |
 
@@ -94,9 +141,9 @@ cd api && python3 -c "from cliente_api import ler_token; print(ler_token())"
 ```
 
 Na máquina, sem `API_TOKEN`, a checagem fica desligada e a API avisa no log.
-É um token fixo, sem expiração: para trocá-lo, apague a linha de
-`config.local.env`, gere outro e rode o deploy de novo. Um próximo passo seria
-guardá-lo no Secret Manager em vez de variável de ambiente.
+É um token fixo, sem expiração. Para trocá-lo: `bash infra/10_segredo_token.sh
+--novo` (cria uma versão nova do segredo) e `bash api/deploy.sh` (a revisão nova
+lê a versão nova; até lá, vale o token antigo).
 
 ## Como o modelo responde igual ao BigQuery
 
@@ -182,13 +229,16 @@ docker run --rm -p 8080:8080 -e MODELO_URI=/modelo \
 | `subir_api.sh [--modelo V] [--min N]` | Tudo em sequência, com as checagens de acesso (padrão: `MODELO_VERSAO` de `config.env`, `v1`) |
 | `montar_pacote_v1.py [--so-validar]` | C5: export, `satelites.json`, `manifest.json`, `model/paridade.jsonl`, conferência e publicação |
 | `deploy.sh [--modelo V] [--min N]` | Cloud Build -> Artifact Registry (tag = commit) -> Cloud Run; chama `/health` e `/predict` no fim |
-| `testar_api.py URL [--gravar]` | Paridade, erros 422 e latência na URL; com `--gravar`, escreve `docs/api_evidence.md` |
+| `testar_api.py URL [--gravar]` | Paridade (avulso e em lote), erros 422 e latência na URL; com `--gravar`, escreve a seção "testes" de `docs/api_evidence.md` |
+| `teste_carga.py [URL] [--paralelas N] [--gravar]` | Lotes de 50, 200 e 500: p50 e p95 no cliente e dentro da API, focos por segundo |
+| `latencia_producao.py --desde T [--gravar]` | Lotes reais do Dataflow, lidos dos logs: tamanho médio, p50 e p95 |
 | `instancias_minimas.sh 0\|1` | Liga ou desliga a instância sempre ativa, sem novo build (dia da apresentação) |
 | `publicar_modelo.sh [--pasta P] [--versao V]` | Copia um pacote local para `modelos/foco_intenso/<V>/` (usado pelo modelo provisório) |
 | `medir_latencia.sh [URL] [N]` | N chamadas a `/predict`: a primeira à parte (cold start), depois mediana e p95 |
 
 Configuração do serviço (`config.env`): 1 CPU, `CLOUD_RUN_MEMORIA`, no
-máximo `CLOUD_RUN_MAX_INSTANCIAS` instâncias, acesso público (a URL vai para
+máximo `CLOUD_RUN_MAX_INSTANCIAS` instâncias, `CLOUD_RUN_CONCORRENCIA`
+requisições por instância, acesso público (a URL vai para
 o professor), `--cpu-boost` para encurtar o cold start e 0 instâncias mínimas.
 A demo da apresentação fica em `scripts/demo.py`, e o roteiro do dia em
 [docs/checklist_apresentacao.md](../docs/checklist_apresentacao.md).
