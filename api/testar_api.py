@@ -6,10 +6,14 @@
      e compara com a probabilidade do ML.PREDICT do BigQuery até a 4ª casa.
   4. Contrato: entradas inválidas devolvem 422.
   5. Latência: tempo de cada chamada, medido aqui (inclui a rede).
+  6. Lote (POST /predict/lote): os 50 focos de paridade num só lote, comparados
+     ao BigQuery; um lote misto com os três status; 401 sem token; 422 para
+     lote vazio e para mais de 500 focos.
 
 Só usa a biblioteca padrão. O token vem de API_TOKEN, do config.local.env ou
-do próprio Cloud Run (api/cliente_api.py). Cada execução faz cerca de 60
-requisições, dentro da cota gratuita do Cloud Run.
+do Secret Manager (api/cliente_api.py). Cada execução faz cerca de 65
+requisições, dentro da cota gratuita do Cloud Run. Com --gravar, só a seção
+"testes" de docs/api_evidence.md é reescrita (a do teste de carga fica).
 
 Uso:
     python3 api/testar_api.py                       # URL do Cloud Run descoberta pelo gcloud
@@ -24,7 +28,7 @@ import statistics
 import sys
 from pathlib import Path
 
-from cliente_api import chamar, ler_token, url_cloud_run
+from cliente_api import chamar, gravar_secao, ler_token, url_cloud_run
 
 # =============================================================================
 # Constantes
@@ -41,6 +45,14 @@ INVALIDOS = [
     ("risco de fogo acima de 1", {"risco_fogo": 1.5}),
     ("coordenada fora do Brasil", {"lat": 40.0}),
     ("bioma desconhecido", {"bioma": "Savana"}),
+]
+MAX_ITENS_LOTE = 500  # app/schemas.py
+# Lote misto: o status esperado de cada item
+LOTE_MISTO = [
+    ("ok", FOCO_VALIDO),
+    ("satelite_desconhecido", FOCO_VALIDO | {"satelite": "SPUTNIK-1"}),
+    ("entrada_invalida", FOCO_VALIDO | {"lat": 40.0}),
+    ("entrada_invalida", FOCO_VALIDO | {"bioma": "Savana"}),
 ]
 # =============================================================================
 
@@ -102,10 +114,43 @@ def main() -> None:
     print(f"5. Latência de /predict ({len(tempos)} chamadas): mediana {mediana:.0f} ms, p95 {p95:.0f} ms, "
           f"máximo {max(tempos):.0f} ms")
 
+    # 6. Lote: a mesma paridade, mas com os 50 focos numa só requisição
+    lote = [registro["foco"] | {"id": registro["id"]} for registro in registros]
+    status, resposta, ms_lote = chamar(f"{url}/predict/lote", {"focos": lote}, token)
+    iguais_lote, maior_lote = 0, 0.0
+    if status != 200:
+        falhas.append(f"lote de paridade: status {status} {resposta}")
+    else:
+        for registro, item in zip(registros, resposta["itens"]):
+            if item["id"] != registro["id"] or item["status"] != "ok":
+                falhas.append(f"lote de paridade {registro['id']}: {item}")
+                continue
+            diferenca = abs(item["probabilidade_intenso"] - registro["prob_bigquery"])
+            maior_lote = max(maior_lote, diferenca)
+            if diferenca <= TOLERANCIA and item["intenso"] == registro["intenso_bigquery"]:
+                iguais_lote += 1
+            else:
+                falhas.append(f"lote de paridade {registro['id']}: API {item} x BigQuery {registro['prob_bigquery']:.6f}")
+
+    misto = [foco | {"id": f"misto-{i}"} for i, (_, foco) in enumerate(LOTE_MISTO)]
+    status, resposta, _ = chamar(f"{url}/predict/lote", {"focos": misto}, token)
+    recebidos = [item["status"] for item in resposta.get("itens", [])] if status == 200 else []
+    esperados = [esperado for esperado, _ in LOTE_MISTO]
+    misto_ok = recebidos == esperados
+    if not misto_ok:
+        falhas.append(f"lote misto: status {status}, itens {recebidos}, esperado {esperados}")
+
+    lote_sem_token, _, _ = chamar(f"{url}/predict/lote", {"focos": misto})
+    lote_vazio, _, _ = chamar(f"{url}/predict/lote", {"focos": []}, token)
+    lote_grande, _, _ = chamar(f"{url}/predict/lote", {"focos": [misto[0]] * (MAX_ITENS_LOTE + 1)}, token)
+    if (lote_sem_token, lote_vazio, lote_grande) != (401, 422, 422):
+        falhas.append(f"lote: sem token {lote_sem_token}, vazio {lote_vazio}, {MAX_ITENS_LOTE + 1} focos {lote_grande}")
+    print(f"6. Lote: paridade {iguais_lote} de {len(registros)} numa só requisição de {ms_lote:.0f} ms "
+          f"(maior diferença {maior_lote:.1e}); misto {'ok' if misto_ok else 'FALHOU'}; "
+          f"sem token {lote_sem_token}, vazio {lote_vazio}, {MAX_ITENS_LOTE + 1} focos {lote_grande}")
+
     if args.gravar:
-        ARQUIVO_EVIDENCIA.write_text("\n".join([
-            "# Evidências da API (Frente D)",
-            "",
+        gravar_secao(ARQUIVO_EVIDENCIA, "testes", [
             f"Gerado por `api/testar_api.py` em {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC, "
             f"contra `{url}`.",
             "",
@@ -119,11 +164,16 @@ def main() -> None:
             f"| Primeira chamada (`/health`, pode incluir cold start) | {ms_primeira:.0f} ms |",
             f"| Latência de `/predict`, {len(tempos)} chamadas | mediana {mediana:.0f} ms, p95 {p95:.0f} ms, "
             f"máximo {max(tempos):.0f} ms |",
+            f"| Paridade em `/predict/lote` (os {len(registros)} focos numa só requisição) | {iguais_lote} de "
+            f"{len(registros)} iguais (maior diferença {maior_lote:.1e}), em {ms_lote:.0f} ms |",
+            f"| Lote misto (ok, satélite desconhecido, coordenada e bioma inválidos) | "
+            f"{'status certos item a item' if misto_ok else 'FALHOU'}: {', '.join(recebidos)} |",
+            f"| Lote sem token / vazio / com {MAX_ITENS_LOTE + 1} focos | {lote_sem_token} / {lote_vazio} / "
+            f"{lote_grande} (esperado 401 / 422 / 422) |",
             "",
             "A latência é medida no cliente, com a rede. O tempo dentro da API vem no cabeçalho "
             "`X-Tempo-Processamento-Ms` de cada resposta.",
-            "",
-        ]), encoding="utf-8")
+        ])
         print(f"Evidências gravadas em {ARQUIVO_EVIDENCIA.relative_to(RAIZ_REPO)}")
 
     if falhas:
