@@ -54,6 +54,15 @@ def test_horario_sem_fuso_e_lido_como_gmt(foco):
     assert (variaveis["hora"], variaveis["mes"]) == (18, 10)
 
 
+@pytest.mark.parametrize("valor", ["2026-10-14 18:42:00.000000 UTC", "2026-10-14 18:42:00 UTC"])
+def test_horario_no_formato_da_silver(foco, valor):
+    """O Dataflow grava "... UTC" na Silver; a linha precisa passar como está."""
+    foco["data_hora_gmt"] = valor
+    entrada = FocoEntrada(**foco)
+    assert entrada.data_hora_gmt.utcoffset().total_seconds() == 0
+    assert (entrada.data_hora_gmt.hour, entrada.data_hora_gmt.minute) == (18, 42)
+
+
 def test_variaveis_tem_os_nomes_da_gold(foco):
     variaveis = preparar_variaveis(FocoEntrada(**foco), "polar")
     assert set(variaveis) == {

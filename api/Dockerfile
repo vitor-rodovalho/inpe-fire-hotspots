@@ -11,6 +11,7 @@ FROM python:3.12-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    PYTHONIOENCODING=utf-8 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PORT=8080
@@ -34,5 +35,7 @@ USER api
 
 EXPOSE 8080
 
-# O Cloud Run define PORT; "exec" faz o uvicorn receber o sinal de parada
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]
+# O Cloud Run define PORT; "exec" faz o uvicorn receber o sinal de parada.
+# --no-access-log: a própria API já registra cada requisição em JSON
+# (app/registro.py), com o tempo e o tamanho do lote
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --no-access-log"]

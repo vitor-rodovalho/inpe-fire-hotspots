@@ -13,7 +13,9 @@ import os
 # (por exemplo gs://inpe-fire-hotspots-data/modelos/foco_intenso/v1)
 MODELO_URI = os.environ.get("MODELO_URI", "modelo_local")
 
-# Token fixo exigido em POST /predict (cabeçalho "Authorization: Bearer <token>").
-# Vazio desliga a checagem: só para rodar na máquina. O deploy recusa subir sem ele.
+# Token fixo exigido em POST /predict e /predict/lote (cabeçalho
+# "Authorization: Bearer <token>"). No Cloud Run, vem do Secret Manager
+# (--set-secrets no api/deploy.sh). Vazio desliga a checagem: só para rodar na
+# máquina. O deploy recusa subir sem o segredo.
 API_TOKEN = os.environ.get("API_TOKEN", "")
 # =============================================================================

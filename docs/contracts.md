@@ -17,6 +17,12 @@ quem consome. Os valores concretos ficam em `config.env`.
 | Conta de serviço do Dataflow | `sa-dataflow-focos` | `SA_DATAFLOW` |
 | Conta de serviço da API | `sa-api-foco-intenso` | `SA_API` |
 | Data de corte batch/streaming | `2026-10-01` | `DATA_CORTE` |
+| Segredo com o token da API (Secret Manager) | `api-foco-intenso-token` | `SEGREDO_API_TOKEN` |
+| Cloud Run Job de download | `job-download-inpe` | `JOB_DOWNLOAD` |
+| Cloud Run Job de replay | `job-replay-focos` | `JOB_REPLAY` |
+| Conta de serviço dos Jobs | `sa-jobs-focos` | `SA_JOBS` |
+| Tópico de teste do replay (nenhum Dataflow lê) | `focos-replay-teste` | `TOPICO_TESTE` |
+| Assinatura do tópico de teste | `focos-replay-teste-leitura` | `ASSINATURA_TESTE` |
 
 Pastas do bucket: `raw/mensal/`, `raw/diario/`, `raw/manifesto/`,
 `dataflow/tmp/`, `dataflow/staging/`, `modelos/foco_intenso/`.
@@ -113,10 +119,33 @@ Depois de mudar uma delas, reinicie o job (`pipeline/drain.sh` e
 
 ## API REST (Cloud Run, `api/`)
 
-**Autenticação:** `POST /predict` exige `Authorization: Bearer <token>`; sem
-ele ou com token errado, 401. O token é a variável `API_TOKEN`
-(`config.local.env`, fora do Git, e a variável de ambiente do serviço).
-`GET /health` e `/docs` são abertos.
+**Autenticação:** `POST /predict` e `POST /predict/lote` exigem
+`Authorization: Bearer <token>`; sem ele ou com token errado, 401. O token fica
+no Secret Manager, segredo `api-foco-intenso-token` (`SEGREDO_API_TOKEN`). O
+Cloud Run lê com `--set-secrets`; o Dataflow, o Airflow e o painel leem pela
+biblioteca do Secret Manager, com a própria conta de serviço. Cópia pessoal em
+`config.local.env`, fora do Git. `GET /health` e `/docs` são abertos.
+
+**`POST /predict/lote`** (usado pelo Dataflow): até 500 focos por requisição,
+cada um com o `id` e a entrada de `/predict`. A linha da Silver pode ir como
+está, inclusive com o horário `"2026-10-14 18:42:00.000000 UTC"`. A resposta tem
+um item por foco, na mesma ordem:
+
+```json
+{"versao_modelo": "foco_intenso_v1", "itens": [
+  {"id": "462370da-1a75-3870-bab6-b6ec778974a0", "status": "ok",
+   "probabilidade_intenso": 0.8123, "intenso": true, "erro": null},
+  {"id": "abc", "status": "satelite_desconhecido",
+   "probabilidade_intenso": null, "intenso": null, "erro": "Satélite fora da tabela satelites: SATELITE-X"}
+]}
+```
+
+`status` por item: `ok`, `satelite_desconhecido` ou `entrada_invalida` (sem
+`id`, coordenada fora do Brasil, `risco_fogo` fora de 0 a 1, bioma
+desconhecido, campo obrigatório faltando). `erro` vem sempre, nulo quando
+`ok`. Um item ruim não derruba o lote. O lote inteiro só recebe 422 com corpo
+malformado: sem `focos`, não é lista, lista vazia, mais de 500 itens ou item
+que não é objeto.
 
 **Entrada de `POST /predict`:** as variáveis conhecidas no momento da
 detecção, com os nomes da Silver. O FRP não entra, então a API aceita foco real

@@ -14,6 +14,7 @@ APIS=(
   run.googleapis.com                  # Cloud Run
   artifactregistry.googleapis.com     # Imagens Docker
   cloudbuild.googleapis.com           # Build da imagem
+  secretmanager.googleapis.com        # Token da API (infra/10_segredo_token.sh)
   iam.googleapis.com
   cloudresourcemanager.googleapis.com
   billingbudgets.googleapis.com       # Orçamento com alertas

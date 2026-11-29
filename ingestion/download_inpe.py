@@ -347,9 +347,9 @@ def reescrever_manifesto(destino) -> None:
     escritor.writerow(CABECALHO_MANIFESTO)
     escritor.writerows(sorted(linhas))
     destino.gravar_texto(f"{PASTA_MANIFESTO}/{NOME_MANIFESTO}", saida.getvalue())
-    total_mensal = sum(int(l[2] or 0) for l in linhas if l[1] == "mensal")
-    total_diario = sum(int(l[2] or 0) for l in linhas if l[1] == "diario")
-    total_bytes = sum(l[3] for l in linhas)
+    total_mensal = sum(int(linha[2] or 0) for linha in linhas if linha[1] == "mensal")
+    total_diario = sum(int(linha[2] or 0) for linha in linhas if linha[1] == "diario")
+    total_bytes = sum(linha[3] for linha in linhas)
     print(f"\nManifesto: {len(linhas)} arquivos, {total_bytes / 1e6:.1f} MB em {destino.descricao}")
     print(f"  linhas mensais: {total_mensal}   linhas diárias: {total_diario}")
 

@@ -15,6 +15,9 @@ ETAPAS=(
   06_service_accounts.sh
   07_pubsub.sh
   09_artifact_registry.sh
+  10_segredo_token.sh          # Trabalho Final: token da API no Secret Manager
+  12_permissoes_final.sh       # Precisa do dono do projeto (IAM)
+  11_cloud_run_jobs.sh         # Depois do 12: usa a conta SA_JOBS
 )
 
 for etapa in "${ETAPAS[@]}"; do

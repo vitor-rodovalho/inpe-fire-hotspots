@@ -50,6 +50,13 @@ def test_probabilidade_e_a_coluna_true(modelo):
     assert modelo.probabilidade(linha()) == pytest.approx(float(saida[0]))
 
 
+def test_varias_linhas_numa_chamada_dao_o_mesmo_que_uma_a_uma(modelo):
+    linhas = [linha(), linha(bioma=None, risco_fogo=None), linha(tipo_orbita="geoestacionario", hora=3)]
+    em_lote = modelo.probabilidades(linhas)
+    assert list(em_lote) == pytest.approx([modelo.probabilidade(x) for x in linhas], abs=1e-12)
+    assert modelo.probabilidades([]).shape == (0,)
+
+
 def test_carrega_do_cloud_storage(pasta_modelo, monkeypatch):
     """Simula o bucket com uma pasta local, sem rede."""
     def baixar_falso(uri, destino):
