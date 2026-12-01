@@ -1,0 +1,109 @@
+"""Teste de ponta a ponta do modo sem nuvem: arquivo do replay, pipeline inteiro e dublê da API.
+
+Roda o main.py como o run_local.sh --offline roda, numa pasta temporária, e
+confere o que chega em cada tabela. Leva poucos segundos.
+"""
+
+import json
+import threading
+
+import pytest
+
+import api_falsa
+import main
+from focos_stream import inference
+
+REFERENCIAS = "references_example.json"  # O pytest roda a partir de pipeline/
+TOKEN = "tk"
+SATELITES = ("GOES-19", "NOAA-20", "SATELITE-X", "METOP-B")
+QTD_FOCOS = 7
+
+
+def mensagem(foco) -> dict:
+    return {"data": json.dumps(foco), "attributes": {"id": foco["id"], "ts_evento": "2026-10-14T18:00:00Z"}}
+
+
+@pytest.fixture
+def arquivo_do_replay(tmp_path) -> str:
+    """7 focos válidos (2 de satélite fora da tabela), 1 mensagem quebrada e 1 repetida."""
+    with open("tests/data/sample_hotspot.json", encoding="utf-8") as arquivo:
+        base = json.load(arquivo)
+    focos = [{**base, "id": f"foco-{n}", "satelite": SATELITES[n % len(SATELITES)]} for n in range(QTD_FOCOS)]
+    linhas = [mensagem(foco) for foco in focos]
+    linhas.append({"data": "{quebrado", "attributes": {"id": "x", "ts_evento": "2026-10-14T18:00:00Z"}})
+    linhas.append(linhas[0])
+    caminho = tmp_path / "mensagens.jsonl"
+    caminho.write_text("\n".join(json.dumps(linha) for linha in linhas) + "\n", encoding="utf-8")
+    return str(caminho)
+
+
+@pytest.fixture
+def duble(monkeypatch):
+    satelites, _ = main.references.ler_de_arquivo(REFERENCIAS)
+    servidor = api_falsa.ServidorApiFalsa(0, TOKEN, satelites)
+    thread = threading.Thread(target=servidor.serve_forever, daemon=True)
+    thread.start()
+    monkeypatch.setenv(main.VARIAVEL_TOKEN_LOCAL, TOKEN)
+    yield servidor
+    servidor.shutdown()
+    servidor.server_close()
+
+
+def rodar(entrada, saida, url_api, *extras) -> dict[str, list[dict]]:
+    main.main(
+        [
+            "--runner=FnApiRunner",
+            f"--entrada={entrada}",
+            f"--saida-local={saida}",
+            f"--referencias={REFERENCIAS}",
+            f"--api-url={url_api}",
+            *extras,
+        ]
+    )
+    tabelas = {}
+    for tabela in (main.TABELA_SILVER, main.TABELA_ERROS, main.TABELA_AGREGADOS):
+        with open(saida / f"{tabela}.jsonl", encoding="utf-8") as arquivo:
+            tabelas[tabela] = [json.loads(linha) for linha in arquivo]
+    return tabelas
+
+
+def test_todo_foco_valido_chega_na_silver_com_a_previsao(arquivo_do_replay, tmp_path, duble) -> None:
+    tabelas = rodar(arquivo_do_replay, tmp_path / "saida", duble.url, "--api-tamanho-lote=3")
+
+    silver = tabelas[main.TABELA_SILVER]
+    assert sorted(linha["id"] for linha in silver) == [f"foco-{n}" for n in range(QTD_FOCOS)]  # Sem a repetida
+    status = {linha["id"]: linha[inference.COLUNA_STATUS] for linha in silver}
+    assert status["foco-2"] == status["foco-6"] == "satelite_desconhecido"
+    assert all(status[f"foco-{n}"] == "ok" for n in (0, 1, 3, 4, 5))
+    assert all(linha[inference.COLUNA_VERSAO] == api_falsa.VERSAO_MODELO_FALSA for linha in silver)
+    assert len(tabelas[main.TABELA_ERROS]) == 1
+
+    # Os lotes respeitam o tamanho e, somados, levam todos os focos uma única vez
+    assert max(duble.tamanhos_dos_lotes) <= 3
+    assert sum(duble.tamanhos_dos_lotes) == QTD_FOCOS
+
+
+def test_janelas_seguem_iguais_com_a_inferencia(arquivo_do_replay, tmp_path, duble) -> None:
+    """O ramo das janelas não passa pela API: os agregados contam os mesmos focos da Silver."""
+    tabelas = rodar(arquivo_do_replay, tmp_path / "saida", duble.url)
+
+    (janela,) = tabelas[main.TABELA_AGREGADOS]
+    assert janela["qtd_focos"] == QTD_FOCOS
+    assert janela["inicio_janela"].startswith("2026-10-14 18:00:00")
+
+
+def test_api_fora_do_ar_nao_perde_focos(arquivo_do_replay, tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv(main.VARIAVEL_TOKEN_LOCAL, TOKEN)
+    # Porta 9 (discard) em 127.0.0.1: a conexão é recusada na hora
+    tabelas = rodar(arquivo_do_replay, tmp_path / "saida", "http://127.0.0.1:9", "--api-tentativas=1")
+
+    silver = tabelas[main.TABELA_SILVER]
+    assert len(silver) == QTD_FOCOS
+    assert all(linha[inference.COLUNA_STATUS] == inference.STATUS_FALHA_API for linha in silver)
+    assert all(linha[inference.COLUNA_PROBABILIDADE] is None for linha in silver)
+    assert len(tabelas[main.TABELA_AGREGADOS]) == 1
+
+
+def test_recusa_lote_acima_do_limite_do_contrato(arquivo_do_replay, tmp_path, duble) -> None:
+    with pytest.raises(SystemExit):
+        rodar(arquivo_do_replay, tmp_path / "saida", duble.url, f"--api-tamanho-lote={inference.MAX_ITENS_LOTE + 1}")
