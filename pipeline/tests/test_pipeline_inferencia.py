@@ -5,6 +5,7 @@ confere o que chega em cada tabela. Leva poucos segundos.
 """
 
 import json
+import re
 import threading
 
 import pytest
@@ -134,3 +135,22 @@ def test_metadata_do_template_tem_as_opcoes_do_main() -> None:
     conhecidos, desconhecidos = main.criar_parser().parse_known_args(argumentos)
     assert desconhecidos == []
     assert {"projeto", "api_url"} <= set(vars(conhecidos))
+
+
+def test_regexes_do_metadata_passam_no_dataflow() -> None:
+    r"""O Dataflow recusa o template se uma regex do metadata.json não for POSIX (\s, \d, \w)
+    ou se for grande demais: uma repetição como {2,254} vira um programa acima do limite dele."""
+    with open("metadata.json", encoding="utf-8") as arquivo:
+        parametros = json.load(arquivo)["parameters"]
+    regexes = {parametro["name"]: parametro.get("regexes", []) for parametro in parametros}
+    for nome, lista in regexes.items():
+        for regex in lista:
+            assert re.search(r"\\[dDsSwWbB]", regex) is None, f"{nome}: {regex}"
+            limites = [int(maximo) for maximo in re.findall(r"\{\d*,(\d+)\}", regex)]
+            assert all(maximo <= 30 for maximo in limites), f"{nome}: {regex}"
+    url = re.compile(regexes["api_url"][0])
+    assert url.match("https://api-foco-intenso-21360820866.us-central1.run.app")
+    assert not url.match("https://api-foco-intenso-21360820866.us-central1.run.app/predict")
+    assinatura = re.compile(regexes["assinatura"][0])
+    assert assinatura.match("focos-replay-teste-dataflow")
+    assert not assinatura.match("projects/inpe-fire-hotspots/subscriptions/focos-replay-dataflow")

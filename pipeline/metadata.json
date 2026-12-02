@@ -12,7 +12,7 @@
       "name": "api_url",
       "label": "URL da API de previsao",
       "helpText": "URL base do Cloud Run, sem a rota. Exemplo: https://api-foco-intenso-21360820866.us-central1.run.app",
-      "regexes": ["^https://[^\\s/]+$"]
+      "regexes": ["^https://[^/ ]+$"]
     },
     {
       "name": "dataset",
@@ -26,7 +26,7 @@
       "label": "Assinatura do Pub/Sub",
       "helpText": "Nome curto da assinatura. Padrao: focos-replay-dataflow. Para teste: focos-replay-teste-dataflow",
       "isOptional": true,
-      "regexes": ["^[A-Za-z][A-Za-z0-9._~%+-]{2,254}$"]
+      "regexes": ["^[A-Za-z][A-Za-z0-9._~%+-]{2,}$"]
     },
     {
       "name": "api_segredo",

@@ -1,0 +1,5 @@
+# O build usa a raiz do repositório como contexto, mas só precisa de dois
+# arquivos. Ignorar o resto deixa o build rápido e sem dados nem segredos.
+*
+!pipeline/requirements.txt
+!orchestration/requirements.txt

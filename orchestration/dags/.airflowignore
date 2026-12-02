@@ -1,0 +1,2 @@
+# Pasta de módulos comuns, sem DAGs: o Airflow não precisa ler
+comum/
