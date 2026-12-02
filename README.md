@@ -15,6 +15,7 @@ vigia o ecossistema**, e **um painel em Streamlit mostra tudo ao vivo**.
 | API do modelo | `https://api-foco-intenso-21360820866.us-central1.run.app` ([documentação](https://api-foco-intenso-21360820866.us-central1.run.app/docs)) |
 | Painel | `https://app-focos-painel-21360820866.us-central1.run.app` (publicado por `frontend/deploy.sh`) |
 | Airflow | Só por túnel SSH: `bash orchestration/infra/tunel.sh` e `http://localhost:8080` |
+| Slides da apresentação | [docs/entrega/trabalho_final_pdm.html](docs/entrega/trabalho_final_pdm.html) (baixar e abrir no navegador; as setas trocam de slide) |
 | Projeto GCP | `inpe-fire-hotspots`, região `us-central1`, dataset `focos` |
 
 ## Arquitetura

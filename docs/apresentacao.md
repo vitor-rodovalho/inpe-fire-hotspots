@@ -1,14 +1,12 @@
 # Apresentação: conteúdo dos slides
 
-Base para o PDF da entrega e para os 3 primeiros minutos da apresentação
-(4 slides). O roteiro da demo está em [checklist_apresentacao.md](checklist_apresentacao.md).
-Os slides da apresentação são uma versão condensada deste conteúdo, na
-identidade visual do Trabalho 2, porque o foco é a demo: capa, arquitetura,
-decisões, números e o roteiro da demo, em
-[entrega/apresentacao.html](entrega/apresentacao.html) (abre no navegador, com
-as setas trocando de slide). O PDF da entrega,
-[entrega/trabalho_final_pdm.pdf](entrega/trabalho_final_pdm.pdf), sai desse HTML
-pelo comando que está no início dele.
+Base dos slides e dos 3 primeiros minutos da apresentação. O roteiro da demo
+está em [checklist_apresentacao.md](checklist_apresentacao.md).
+A apresentação é o [entrega/trabalho_final_pdm.html](entrega/trabalho_final_pdm.html): uma
+versão condensada deste conteúdo, na identidade visual e com as animações do
+Trabalho 2, porque o foco é a demo (capa, arquitetura, decisões, números e o
+roteiro da demo). Abre no navegador, em tela cheia (F11), com as setas trocando
+de slide; as fontes vêm do Google Fonts, então precisa de internet.
 Os números vêm das evidências de cada frente (`docs/*_evidence.md`); os do
 replay de um dia inteiro em produção entram depois da demo.
 

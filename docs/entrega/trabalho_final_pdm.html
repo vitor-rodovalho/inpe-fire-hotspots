@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Focos de calor previstos ao vivo · Trabalho Final PDM</title>
+<!--
+  Slides do Trabalho Final, na identidade visual da apresentação do Trabalho 2
+  (fundo escuro, Instrument Serif, Geist e laranja #ff6a2a), com as mesmas
+  animações: o mapa do Brasil varrido pelo satélite na capa, partículas
+  correndo pelo fluxo, elementos entrando em sequência e transição suave entre
+  slides. Condensados: os slides ocupam os 3 primeiros minutos, e o resto é a
+  demo ao vivo (docs/checklist_apresentacao.md). Conteúdo completo em
+  docs/apresentacao.md.
+
+  Apresentar: abrir no navegador (setas, espaço ou clique trocam de slide, F11
+  para tela cheia; #3 no fim do endereço abre direto no slide 3). As fontes vêm
+  do Google Fonts, então precisa de internet.
+-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap">
+<style>
+  :root {
+    --fundo: #0c0b0a;
+    --texto: #ede6da;
+    --texto-2: #a8a096;
+    --texto-3: #847b72;
+    --laranja: #ff6a2a;
+    --linha: rgba(250, 249, 245, 0.22);
+    --linha-fraca: rgba(237, 230, 218, 0.08);
+    --serif: "Instrument Serif", Georgia, serif;
+    --sans: Geist, Arial, sans-serif;
+    --mono: "Geist Mono", "Courier New", monospace;
+    --suave: cubic-bezier(0.2, 0.7, 0.2, 1);
+    --salto: cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @page { size: 1920px 1080px; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #000; }
+  body { font-family: var(--sans); color: var(--texto); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+  .slide {
+    position: relative; width: 1920px; height: 1080px; overflow: hidden;
+    background: var(--fundo); padding: 120px 130px 0;
+    break-after: page; page-break-after: always;
+  }
+  .slide:last-of-type { break-after: auto; page-break-after: auto; }
+  .slide > *:not(.fundo-animado) { position: relative; z-index: 1; }
+  .slide > .rodape { position: absolute; }
+
+  .rotulo { font-family: var(--mono); font-size: 24px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--texto-2); margin: 0 0 18px; }
+  .rotulo b { color: var(--laranja); font-weight: 400; margin-right: 0.6em; }
+  .cabeca { display: flex; justify-content: space-between; align-items: flex-end; }
+  h1 { font-family: var(--serif); font-weight: 400; font-size: 80px; line-height: 1.05; margin: 0; }
+  h1 i, .capa-titulo i { color: var(--laranja); }
+  .frase { font-family: var(--serif); font-size: 34px; color: var(--texto-2); margin: 0 0 10px; text-align: right; }
+  .mono { font-family: var(--mono); }
+
+  .rodape { left: 130px; right: 130px; bottom: 54px; z-index: 1; }
+  .barra { height: 2px; background: var(--linha-fraca); position: relative; }
+  .barra span { position: absolute; left: 0; top: 0; height: 2px; background: var(--laranja); }
+  .pagina { font-family: var(--mono); font-size: 24px; color: var(--texto-3); text-align: right; margin-top: 20px; letter-spacing: 0.1em; }
+
+  .fundo-animado { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 0; }
+  .camada { position: relative; }
+  .camada canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+  /* Capa */
+  .capa-titulo { font-family: var(--serif); font-size: 168px; line-height: 0.95; margin: 110px 0 36px; }
+  .capa-sub { font-size: 28px; line-height: 1.45; color: var(--texto-2); max-width: 980px; margin: 0; }
+  .capa-info { position: absolute !important; left: 130px; bottom: 150px; display: flex; gap: 90px; }
+  .capa-info p { margin: 0; font-size: 24px; line-height: 1.4; }
+  .capa-info .chave { font-family: var(--mono); color: var(--texto-3); }
+
+  /* Decisões */
+  .grade { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 70px; row-gap: 64px; margin-top: 96px; }
+  .item h3 { font-size: 32px; font-weight: 500; margin: 0 0 14px; }
+  .item h3 b { color: var(--laranja); font-weight: 500; margin-right: 0.35em; }
+  .item p { font-size: 25px; line-height: 1.45; color: var(--texto-2); margin: 0; }
+  .item code { font-family: var(--mono); font-size: 0.9em; color: var(--texto); }
+  .grade .item { border-top: 2px solid var(--linha-fraca); padding-top: 26px; }
+
+  /* Números */
+  .numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 60px; margin-top: 64px; }
+  .numero .valor { font-family: var(--serif); font-size: 112px; line-height: 1; margin: 0 0 18px; font-variant-numeric: tabular-nums; color: var(--texto); }
+  .numero .valor.destaque { color: var(--laranja); }
+  .numero p { font-size: 24px; line-height: 1.4; color: var(--texto-2); margin: 0; }
+  .baixo { display: grid; grid-template-columns: 1.15fr 1fr; gap: 70px; margin-top: 52px; }
+  .terminal { border: 2px solid var(--linha-fraca); background: #141110; border-radius: 14px; padding: 0 0 22px; font-family: var(--mono); font-size: 21px; line-height: 1.6; color: var(--texto-2); overflow: hidden; }
+  .terminal .barra-janela { display: flex; align-items: center; gap: 12px; padding: 16px 26px; border-bottom: 2px solid var(--linha-fraca); margin-bottom: 14px; }
+  .terminal .barra-janela i { width: 14px; height: 14px; border-radius: 50%; background: #3a332d; display: block; }
+  .terminal .barra-janela i:first-child { background: var(--laranja); }
+  .terminal .barra-janela span { margin-left: auto; color: var(--texto-3); font-size: 18px; }
+  .terminal .linha { display: block; white-space: pre; overflow: hidden; margin: 0 30px; }
+  .terminal .p { color: var(--laranja); }
+  .terminal .ok { color: var(--texto); }
+  .terminal .fraco { color: var(--texto-3); }
+  .lista-mini { display: grid; gap: 16px; align-content: start; }
+  .lista-mini > div { display: grid; grid-template-columns: 230px 1fr; align-items: baseline; gap: 24px; border-bottom: 2px solid var(--linha-fraca); padding-bottom: 14px; }
+  .lista-mini .v { font-family: var(--serif); font-size: 48px; line-height: 1; }
+  .lista-mini p { font-size: 23px; line-height: 1.4; color: var(--texto-2); margin: 0; }
+  .fonte { font-family: var(--mono); font-size: 20px; color: var(--texto-3); margin-top: 22px; letter-spacing: 0.04em; }
+
+  /* Diagramas */
+  svg text { font-family: var(--sans); }
+  .t-no { font-size: 30px; font-weight: 500; fill: var(--texto); }
+  .t-no.novo { fill: var(--laranja); }
+  .t-sub { font-size: 22px; fill: var(--texto-2); }
+  .t-mono { font-family: var(--mono); font-size: 22px; letter-spacing: 0.14em; fill: var(--texto-3); }
+  .t-mono.laranja { fill: var(--laranja); }
+  .t-dag { font-family: var(--mono); font-size: 22px; fill: var(--texto); transition: fill 300ms; }
+  .t-dag.vigiando { fill: var(--laranja); }
+
+  .link { font-family: var(--mono); font-size: 30px; margin-top: 20px; color: var(--texto); }
+  .link b { color: var(--laranja); font-weight: 400; margin-right: 0.7em; }
+
+  /* Na tela: um slide por vez, do tamanho da janela, com transição e entradas em sequência */
+  @media screen {
+    html.deck, .deck body { overflow: hidden; height: 100vh; }
+    .deck .slide { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(var(--escala, 1)); display: none; }
+    .deck .slide.ativo { display: block; z-index: 2; animation: entrar 480ms cubic-bezier(0.33, 0.01, 0.2, 1) both; }
+    .deck .slide.saindo { display: block; z-index: 1; animation: sair 320ms cubic-bezier(0.45, 0, 0.85, 0.6) both; }
+    @keyframes entrar { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes sair { from { opacity: 1; } to { opacity: 0; } }
+
+    .deck [data-entra] { transition: opacity 380ms var(--suave), transform 380ms var(--suave); }
+    .deck [data-entra="salta"] { transition: opacity 380ms var(--suave), transform 380ms var(--salto); }
+    .deck [data-entra].oculto { opacity: 0; }
+    .deck [data-entra="sobe"].oculto { transform: translateY(48px); }
+    .deck [data-entra="salta"].oculto { transform: scale(0.5); }
+    .deck svg [data-entra] { transform-box: fill-box; transform-origin: center; }
+    .deck .sem-transicao, .deck .sem-transicao * { transition: none !important; }
+
+    .deck .desenhar { transition: stroke-dashoffset 1400ms cubic-bezier(0.33, 1, 0.68, 1); }
+    .deck .barra span { transition: width 700ms cubic-bezier(0.33, 0.01, 0.2, 1); }
+
+    .deck .terminal .linha.digitar { width: 0; }
+    .deck .terminal .linha.digitar.rodando { animation: digitar var(--dur) steps(var(--n)) forwards; }
+    @keyframes digitar { to { width: var(--largura); } }
+    .deck .terminal .linha.resposta { opacity: 0; transition: opacity 300ms; }
+    .deck .terminal .linha.resposta.visivel { opacity: 1; }
+  }
+  @media screen and (prefers-reduced-motion: reduce) {
+    .deck .slide.ativo, .deck .slide.saindo { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 1. Capa -->
+<section class="slide" data-progresso="20">
+  <canvas class="fundo-animado" id="mapa" width="1920" height="1080" aria-hidden="true"></canvas>
+  <p class="rotulo" data-entra="aparece"><b>PDM</b>· Trabalho Final</p>
+  <div class="capa-titulo" data-entra="sobe">Focos de calor<br><i>previstos ao vivo</i></div>
+  <p class="capa-sub" data-entra="aparece">O Dataflow chama a API do modelo para cada lote de focos, a previsão entra na Silver e na Gold,
+    o Airflow dispara e vigia tudo e um painel mostra o resultado.</p>
+  <div class="capa-info" data-entra="aparece">
+    <div><p class="chave">Grupo</p><p>Emmanuel Fernandes · Gabriel Soares<br>Acsa Santos · Vitor Rodovalho</p></div>
+    <div><p class="chave">Fonte</p><p>INPE · Queimadas</p></div>
+    <div><p class="chave">Repositório</p><p>github.com/vitor-rodovalho/inpe-fire-hotspots</p></div>
+  </div>
+  <div class="rodape"><div class="barra"><span style="width:20%"></span></div><div class="pagina">01 / 05</div></div>
+</section>
+
+<!-- 2. Arquitetura -->
+<section class="slide" data-progresso="40">
+  <p class="rotulo" data-entra="aparece"><b>01</b>Do Trabalho 2 ao Final</p>
+  <div class="cabeca" data-entra="aparece">
+    <h1>Arquitetura <i>integrada</i></h1>
+    <p class="frase">O Dataflow pergunta. A API responde. O Airflow vigia.</p>
+  </div>
+  <div class="camada" style="margin-top:56px;margin-left:-40px;width:1660px;height:640px">
+    <svg viewBox="0 0 1660 640" width="1660" height="640" aria-label="Fluxo: Cloud Run Jobs, Pub/Sub, Dataflow, API, BigQuery e painel, com o Airflow orquestrando">
+      <defs>
+        <radialGradient id="brilho2" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stop-color="#ff6a2a" stop-opacity="0.5"/>
+          <stop offset="1" stop-color="#ff6a2a" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <!-- Fluxo enriquecido -->
+      <line class="desenhar" data-comp="632" x1="60" y1="150" x2="692" y2="150" stroke="rgba(250,249,245,0.22)" stroke-width="2" stroke-dasharray="632"/>
+      <line class="desenhar" data-comp="624" x1="692" y1="150" x2="1316" y2="150" stroke="#ff6a2a" stroke-width="2.5" stroke-dasharray="624"/>
+      <line class="desenhar" data-comp="284" x1="1316" y1="150" x2="1600" y2="150" stroke="rgba(250,249,245,0.22)" stroke-width="2" stroke-dasharray="284"/>
+
+      <g data-entra="sobe"><text class="t-no" x="36" y="82">Cloud Run Jobs</text><text class="t-sub" x="36" y="114">download · replay</text>
+        <circle cx="60" cy="150" r="14" fill="#0c0b0a" stroke="#ff6a2a" stroke-width="2.5"/></g>
+      <g data-entra="sobe" text-anchor="middle"><text class="t-no" x="376" y="82">Pub/Sub</text><text class="t-sub" x="376" y="114">focos-replay</text>
+        <circle cx="376" cy="150" r="14" fill="#0c0b0a" stroke="#ff6a2a" stroke-width="2.5"/></g>
+      <g data-entra="sobe" text-anchor="middle"><text class="t-no" x="692" y="82">Dataflow</text><text class="t-sub" x="692" y="114">valida · deduplica · lotes</text>
+        <circle cx="692" cy="150" r="14" fill="#0c0b0a" stroke="#ff6a2a" stroke-width="2.5"/></g>
+      <g data-entra="sobe" text-anchor="middle"><text class="t-no novo" x="1004" y="82">Cloud Run API</text><text class="t-sub" x="1004" y="114">POST /predict/lote</text>
+        <circle cx="1004" cy="150" r="60" fill="url(#brilho2)"/><circle cx="1004" cy="150" r="18" fill="#ff6a2a"/>
+        <text class="t-sub" x="1004" y="214">até 200 focos ou 2 s · token do Secret Manager</text></g>
+      <g data-entra="sobe" text-anchor="middle"><text class="t-no" x="1316" y="82">BigQuery</text><text class="t-sub" x="1316" y="114">Silver + previsão · Gold</text>
+        <circle cx="1316" cy="150" r="14" fill="#0c0b0a" stroke="#ff6a2a" stroke-width="2.5"/></g>
+      <g data-entra="sobe" text-anchor="middle"><text class="t-no novo" x="1580" y="82">Streamlit</text><text class="t-sub" x="1580" y="114">painel ao vivo</text>
+        <circle cx="1600" cy="150" r="16" fill="#ff6a2a"/></g>
+      <text data-entra="aparece" class="t-mono laranja" x="46" y="262">FLUXO ENRIQUECIDO · CADA FOCO SAI COM A PREVISÃO</text>
+
+      <!-- Orquestração -->
+      <g data-entra="aparece">
+        <text class="t-mono" x="46" y="352">ORQUESTRAÇÃO · AIRFLOW 3 NUMA VM · 6 DAGS</text>
+        <line x1="46" y1="378" x2="1614" y2="378" stroke="rgba(237,230,218,0.08)" stroke-width="2"/>
+      </g>
+      <g data-entra="sobe"><text class="t-dag" x="46" y="424">ingestao_diaria</text>
+        <text class="t-sub" x="46" y="460">baixa o dia do INPE</text><text class="t-sub" x="46" y="490">e dispara o replay</text></g>
+      <g data-entra="sobe"><text class="t-dag" x="366" y="424">reprocessamento_batch</text>
+        <text class="t-sub" x="366" y="460">recarrega o mês e concilia</text><text class="t-sub" x="366" y="490">com o streaming</text></g>
+      <g data-entra="sobe"><text class="t-dag" x="730" y="424">reinferencia</text>
+        <text class="t-sub" x="730" y="460">recupera os focos que</text><text class="t-sub" x="730" y="490">ficaram com falha_api</text></g>
+      <g data-entra="sobe"><text class="t-dag" id="dag-saude" x="1050" y="424">saude · 15 min</text>
+        <text class="t-sub" x="1050" y="460">API, Dataflow, fila e jobs;</text><text class="t-sub" x="1050" y="490">e-mail quando muda</text></g>
+      <g data-entra="sobe"><text class="t-dag" x="1370" y="424">ligar · desligar</text>
+        <text class="t-sub" x="1370" y="460">sobe e drena o Dataflow</text><text class="t-sub" x="1370" y="490">pelo Flex Template</text></g>
+
+      <!-- Batch do T2 -->
+      <text data-entra="aparece" class="t-mono" x="46" y="600">BATCH DO TRABALHO 2 · BRONZE → SILVER → GOLD → BIGQUERY ML → EXPORT → API</text>
+    </svg>
+    <canvas id="fluxo" width="3320" height="1280" style="width:1660px;height:640px" aria-hidden="true"></canvas>
+  </div>
+  <div class="rodape"><div class="barra"><span style="width:40%"></span></div><div class="pagina">02 / 05</div></div>
+</section>
+
+<!-- 3. Decisões -->
+<section class="slide" data-progresso="60">
+  <p class="rotulo" data-entra="aparece"><b>02</b>Decisões</p>
+  <div class="cabeca" data-entra="aparece">
+    <h1>Por que <i>assim</i></h1>
+    <p class="frase">Nenhum foco se perde. Nenhuma chamada sobra.</p>
+  </div>
+  <div class="grade">
+    <div class="item" data-entra="sobe"><h3><b>01</b>Lotes, não focos</h3>
+      <p>Até 200 focos ou 2 s por chamada ao <code>/predict/lote</code>: 206 requisições para 1000 focos.</p></div>
+    <div class="item" data-entra="sobe"><h3><b>02</b>Falha não descarta</h3>
+      <p>O foco entra na Silver com <code>falha_api</code>, e a DAG de reinferência recupera a previsão depois.</p></div>
+    <div class="item" data-entra="sobe"><h3><b>03</b>Janela numa view</h3>
+      <p>O lote perde o horário do evento; a previsão por janela de 1 h sai da Gold, pela hora da detecção.</p></div>
+    <div class="item" data-entra="sobe"><h3><b>04</b>Reinferência à parte</h3>
+      <p>O BigQuery recusa UPDATE no buffer de streaming; a <code>vw_previsoes</code> junta as duas fontes.</p></div>
+    <div class="item" data-entra="sobe"><h3><b>05</b>Airflow numa VM</h3>
+      <p>Uns US$ 1,60 por dia ligada, contra US$ 10 a 15 do Composer; desligada fora da demo.</p></div>
+    <div class="item" data-entra="sobe"><h3><b>06</b>Token só no Secret Manager</h3>
+      <p>Nunca no Git nem como parâmetro de job: Dataflow, Airflow e painel leem o segredo.</p></div>
+  </div>
+  <div class="rodape"><div class="barra"><span style="width:60%"></span></div><div class="pagina">03 / 05</div></div>
+</section>
+
+<!-- 4. Números -->
+<section class="slide" data-progresso="80">
+  <p class="rotulo" data-entra="aparece"><b>03</b>Evidências</p>
+  <div class="cabeca" data-entra="aparece">
+    <h1>Inferência em <i>números</i></h1>
+    <p class="frase">API real, 1 worker, 1000 focos de 15/10.</p>
+  </div>
+  <div class="numeros">
+    <div class="numero" data-entra="sobe"><p class="valor" data-contar="100" data-sufixo="%">100%</p><p>dos focos saíram com previsão, nenhum com <span class="mono">falha_api</span></p></div>
+    <div class="numero" data-entra="sobe"><p class="valor" data-contar="206">206</p><p>chamadas a <span class="mono">/predict/lote</span> para 1000 focos</p></div>
+    <div class="numero" data-entra="sobe"><p class="valor" data-contar="42" data-sufixo=" ms">42 ms</p><p>chamada do Dataflow à API, na mediana (p95: 521 ms)</p></div>
+    <div class="numero" data-entra="sobe"><p class="valor destaque" data-contar="13.8" data-casas="1" data-sufixo=" s">13,8 s</p><p>da publicação no Pub/Sub à previsão na Silver, na mediana (p95: 20,8 s)</p></div>
+  </div>
+  <div class="baixo">
+    <div class="terminal" data-entra="aparece">
+      <div class="barra-janela"><i></i><i></i><i></i><span>BigQuery · focos_teste</span></div>
+      <span class="linha digitar"><span class="p">bq ›</span> SELECT status_inferencia, COUNT(*)</span>
+      <span class="linha digitar">     FROM focos_teste.silver_focos_streaming</span>
+      <span class="linha digitar">     WHERE data_deteccao = '2026-10-15' GROUP BY 1</span>
+      <span class="linha resposta ok">ok           1000</span>
+      <span class="linha resposta fraco">streaming_erros · 19 de 19 inválidas, com o motivo</span>
+    </div>
+    <div class="lista-mini">
+      <div data-entra="sobe"><span class="v">311 ms</span><p>API medida de fora, por proxy no Brasil (lote de 50; 447 ms com 200)</p></div>
+      <div data-entra="sobe"><span class="v">50 / 50</span><p>previsões da API iguais ao <span class="mono">ML.PREDICT</span> até a 4ª casa (maior diferença: 0,00005)</p></div>
+      <div data-entra="sobe"><span class="v">0,725</span><p>ROC AUC do modelo no mês de teste</p></div>
+    </div>
+  </div>
+  <p class="fonte" data-entra="aparece">docs/streaming_evidence.md · docs/api_evidence.md · docs/model_metrics.md</p>
+  <div class="rodape"><div class="barra"><span style="width:80%"></span></div><div class="pagina">04 / 05</div></div>
+</section>
+
+<!-- 5. Demo -->
+<section class="slide" data-progresso="100">
+  <p class="rotulo" data-entra="aparece"><b>04</b>A demo</p>
+  <div class="cabeca" data-entra="aparece">
+    <h1>Agora, <i>ao vivo</i></h1>
+    <p class="frase">Tudo disparado pelo Airflow, no projeto real.</p>
+  </div>
+  <div class="camada" style="margin-top:90px;margin-left:-40px;width:1660px;height:420px">
+    <svg viewBox="0 0 1660 420" width="1660" height="420" aria-label="Roteiro da demo em 5 passos">
+      <defs>
+        <radialGradient id="brilho3" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stop-color="#ff6a2a" stop-opacity="0.5"/>
+          <stop offset="1" stop-color="#ff6a2a" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <line class="desenhar" data-comp="1380" x1="60" y1="70" x2="1440" y2="70" stroke="#ff6a2a" stroke-width="2.5" stroke-dasharray="1380"/>
+      <g data-entra="sobe">
+        <circle cx="60" cy="70" r="14" fill="#0c0b0a" stroke="#ff6a2a" stroke-width="2.5"/>
+        <text class="t-mono laranja" x="46" y="150">01</text>
+        <text class="t-no" x="46" y="198">Airflow</text>
+        <text class="t-sub" x="46" y="236">dispara a ingestão</text><text class="t-sub" x="46" y="266">de um dia novo</text>
+      </g>
+      <g data-entra="sobe">
+        <circle cx="405" cy="70" r="14" fill="#0c0b0a" stroke="#ff6a2a" stroke-width="2.5"/>
+        <text class="t-mono laranja" x="391" y="150">02</text>
+        <text class="t-no" x="391" y="198">Cloud Run Job</text>
+        <text class="t-sub" x="391" y="236">publica foco a foco</text><text class="t-sub" x="391" y="266">no Pub/Sub</text>
+      </g>
+      <g data-entra="sobe">
+        <circle cx="750" cy="70" r="14" fill="#0c0b0a" stroke="#ff6a2a" stroke-width="2.5"/>
+        <text class="t-mono laranja" x="736" y="150">03</text>
+        <text class="t-no" x="736" y="198">Dataflow + API</text>
+        <text class="t-sub" x="736" y="236">lotes ao /predict/lote;</text><text class="t-sub" x="736" y="266">a previsão na Silver</text>
+      </g>
+      <g data-entra="sobe">
+        <circle cx="1095" cy="70" r="14" fill="#0c0b0a" stroke="#ff6a2a" stroke-width="2.5"/>
+        <text class="t-mono laranja" x="1081" y="150">04</text>
+        <text class="t-no" x="1081" y="198">Painel</text>
+        <text class="t-sub" x="1081" y="236">o mapa enche, colorido</text><text class="t-sub" x="1081" y="266">pela probabilidade</text>
+      </g>
+      <g data-entra="sobe">
+        <circle cx="1440" cy="70" r="56" fill="url(#brilho3)"/>
+        <circle cx="1440" cy="70" r="17" fill="#ff6a2a"/>
+        <text class="t-mono laranja" x="1426" y="150">05</text>
+        <text class="t-no novo" x="1426" y="198">Alerta</text>
+        <text class="t-sub" x="1426" y="236">falha simulada na</text><text class="t-sub" x="1426" y="266">focos_saude e o e-mail</text>
+      </g>
+    </svg>
+    <canvas id="roteiro" width="3320" height="840" style="width:1660px;height:420px" aria-hidden="true"></canvas>
+  </div>
+  <p class="link" data-entra="aparece"><b>repo ›</b>github.com/vitor-rodovalho/inpe-fire-hotspots</p>
+  <div class="rodape"><div class="barra"><span style="width:100%"></span></div><div class="pagina">05 / 05</div></div>
+</section>
+
+<script>
+(function () {
+  "use strict";
+
+  // ===========================================================================
+  // Constantes
+  // ===========================================================================
+  var LARGURA = 1920, ALTURA = 1080;
+  var INICIO_ENTRADAS_MS = 250;     // Espera antes do primeiro elemento entrar
+  var PASSO_ENTRADAS_MS = 300;      // Intervalo entre um elemento e o próximo
+  var DURACAO_CONTAGEM_MS = 1100;   // Números que contam do zero até o valor
+  var LETRAS_POR_SEGUNDO = 55;      // Velocidade da digitação no terminal
+  var TROCA_SLIDE_MS = 480;
+  var LARANJA = "255,106,42", CREME = "237,230,218";
+  // ===========================================================================
+
+  var raiz = document.documentElement;
+  var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+  var reduzir = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var atual = -1, temporizadores = [], inicioSlide = 0;
+
+  // ---------------------------------------------------------------------------
+  // Brilhos em sprite, como na apresentação do Trabalho 2
+  // ---------------------------------------------------------------------------
+  function sprite(cores) {
+    var c = document.createElement("canvas");
+    c.width = c.height = 64;
+    var g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    cores.forEach(function (p) { gr.addColorStop(p[0], p[1]); });
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    return c;
+  }
+  var BRILHO_LARANJA = sprite([[0, "rgba(255,240,222,1)"], [0.15, "rgba(255,160,100,.9)"], [0.45, "rgba(255,106,42,.3)"], [1, "rgba(255,80,20,0)"]]);
+  var BRILHO_CREME = sprite([[0, "rgba(255,250,240,1)"], [0.2, "rgba(237,230,218,.7)"], [0.5, "rgba(237,230,218,.18)"], [1, "rgba(237,230,218,0)"]]);
+
+  function brilho(g, img, x, y, tamanho, alfa) {
+    g.globalCompositeOperation = "lighter";
+    g.globalAlpha = alfa;
+    g.drawImage(img, x - tamanho / 2, y - tamanho / 2, tamanho, tamanho);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "source-over";
+  }
+  function anel(g, x, y, raio, cor, alfa, espessura) {
+    g.strokeStyle = "rgba(" + cor + "," + alfa + ")";
+    g.lineWidth = espessura || 1.5;
+    g.beginPath();
+    g.arc(x, y, raio, 0, 6.283);
+    g.stroke();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Capa: o Brasil em pontos, varrido pela passagem do satélite, que acende os
+  // focos (mais densos no arco do desmatamento e no Cerrado)
+  // ---------------------------------------------------------------------------
+  var mapa = (function () {
+    var c = document.getElementById("mapa"), g = c.getContext("2d");
+    var BORDA = [[-73.98,-7.5],[-72.9,-5.1],[-70.0,-4.2],[-69.4,-1.2],[-69.9,1.1],[-67.1,1.2],[-65.5,0.7],[-64.2,1.5],[-64.0,2.5],[-64.8,4.2],[-62.8,4.0],[-60.6,4.9],[-60.0,5.2],[-59.5,3.6],[-59.8,2.4],[-58.0,1.5],[-56.5,1.9],[-55.0,2.5],[-54.0,2.2],[-52.5,2.3],[-51.6,4.3],[-51.0,3.0],[-50.0,1.7],[-49.5,-0.2],[-48.4,-1.2],[-46.5,-1.0],[-44.5,-2.4],[-42.0,-2.8],[-39.0,-3.0],[-37.0,-4.8],[-35.3,-5.2],[-34.8,-7.1],[-35.1,-9.0],[-37.2,-11.2],[-38.5,-13.0],[-39.0,-15.0],[-39.2,-17.8],[-40.0,-19.8],[-41.0,-21.9],[-42.0,-23.0],[-44.6,-23.3],[-46.5,-24.1],[-48.0,-25.5],[-48.6,-26.5],[-48.6,-28.5],[-50.0,-30.0],[-50.8,-31.0],[-52.2,-32.3],[-53.4,-33.7],[-53.5,-32.5],[-55.0,-31.2],[-56.0,-30.2],[-57.6,-30.2],[-56.5,-28.9],[-55.7,-28.0],[-54.0,-27.2],[-53.7,-26.2],[-54.6,-25.6],[-54.3,-24.0],[-55.4,-23.9],[-55.8,-22.3],[-57.9,-22.1],[-58.2,-19.8],[-57.5,-18.2],[-58.4,-16.3],[-60.2,-16.2],[-60.5,-13.8],[-61.9,-13.5],[-63.4,-12.6],[-64.5,-12.4],[-65.4,-11.7],[-65.3,-9.8],[-66.6,-9.9],[-68.0,-10.7],[-69.6,-11.0],[-70.6,-11.0],[-70.6,-9.5],[-72.2,-10.0],[-72.9,-9.1]];
+    var PERIODO_S = 7.5, ESCALA = 0.72 * ALTURA, CX = 0.785 * LARGURA, CY = 0.47 * ALTURA;
+    var Y0 = CY - ESCALA * 0.52, Y1 = CY + ESCALA * 0.52, X0 = CX - ESCALA * 0.56, X1 = CX + ESCALA * 0.56;
+    var semente = 29, pontos = [], ecos = [], fundo, contorno = new Path2D();
+    BORDA.forEach(function (p, i) {
+      var x = CX + (p[0] + 54.4) / 39.5 * ESCALA, y = CY - (p[1] + 14.25) / 39.5 * ESCALA;
+      if (i) contorno.lineTo(x, y); else contorno.moveTo(x, y);
+    });
+    contorno.closePath();
+
+    function dentro(lo, la) {
+      var s = false;
+      for (var i = 0, j = BORDA.length - 1; i < BORDA.length; j = i++) {
+        var a = BORDA[i], b = BORDA[j];
+        if ((a[1] > la) !== (b[1] > la) && lo < (b[0] - a[0]) * (la - a[1]) / (b[1] - a[1]) + a[0]) s = !s;
+      }
+      return s;
+    }
+    function sorteio() { semente = (semente * 16807) % 2147483647; return (semente - 1) / 2147483646; }
+    function gauss(a, b, s1, s2, lo, la) { return Math.exp(-((lo - a) * (lo - a) / s1 + (la - b) * (la - b) / s2)); }
+    function cor(v) {
+      var r, gg, bb, u;
+      if (v < 0.5) { u = v / 0.5; r = 237 + 18 * u; gg = 230 - 124 * u; bb = 218 - 176 * u; }
+      else { u = (v - 0.5) / 0.5; r = 255; gg = 106 + 116 * u; bb = 42 + 148 * u; }
+      return "rgb(" + (r | 0) + "," + (gg | 0) + "," + (bb | 0) + ")";
+    }
+
+    (function montar() {
+      c.width = LARGURA * 1.5; c.height = ALTURA * 1.5;
+      g.setTransform(1.5, 0, 0, 1.5, 0, 0);
+      fundo = document.createElement("canvas");
+      fundo.width = c.width; fundo.height = c.height;
+      var b = fundo.getContext("2d");
+      b.setTransform(1.5, 0, 0, 1.5, 0, 0);
+      b.fillStyle = "#0C0B0A";
+      b.fillRect(0, 0, LARGURA, ALTURA);
+      var rg = b.createRadialGradient(CX - ESCALA * 0.05, CY - ESCALA * 0.1, 0, CX, CY, ESCALA * 0.7);
+      rg.addColorStop(0, "rgba(255,106,42,0.06)");
+      rg.addColorStop(1, "rgba(255,106,42,0)");
+      b.fillStyle = rg;
+      b.fillRect(0, 0, LARGURA, ALTURA);
+      var passo = 39.5 / 104;
+      for (var la = 5.3; la > -34; la -= passo) {
+        for (var lo = -74; lo < -34.6; lo += passo) {
+          if (!dentro(lo, la)) continue;
+          var x = Math.round(CX + (lo + 54.4) / 39.5 * ESCALA), y = Math.round(CY - (la + 14.25) / 39.5 * ESCALA);
+          var m = gauss(-52, -9.5, 36, 22, lo, la) * 0.9 + gauss(-45.5, -8, 8, 10, lo, la) * 0.7 +
+                  gauss(-62.5, -10, 12, 6, lo, la) * 0.6 + gauss(-56, -18.5, 4, 4, lo, la) * 0.5 +
+                  gauss(-48, -4, 10, 6, lo, la) * 0.35;
+          var w = m * Math.pow(sorteio(), 2.2) * 2.4;
+          w = w < 0.12 ? 0 : Math.min(1, w);
+          b.fillStyle = "rgba(237,230,218,0.11)";
+          b.fillRect(x, y, 2, 2);
+          if (w > 0) pontos.push({ x: x, y: y, w: w, fase: (y - Y0) / (Y1 - Y0), f: sorteio() * 6.283 });
+        }
+      }
+    })();
+
+    function desenhar(t) {
+      g.drawImage(fundo, 0, 0, LARGURA, ALTURA);
+      var fase = (t % PERIODO_S) / PERIODO_S, sy = Y0 + fase * (Y1 - Y0);
+      var rastro = g.createLinearGradient(0, sy - ESCALA * 0.22, 0, sy);
+      rastro.addColorStop(0, "rgba(255,170,120,0)");
+      rastro.addColorStop(1, "rgba(255,170,120,0.07)");
+      g.save();
+      g.clip(contorno);
+      g.fillStyle = rastro;
+      g.fillRect(X0, sy - ESCALA * 0.22, X1 - X0, ESCALA * 0.22);
+      g.restore();
+      var linha = g.createLinearGradient(X0, 0, X1, 0);
+      linha.addColorStop(0, "rgba(255,214,180,0)");
+      linha.addColorStop(0.25, "rgba(255,214,180,.55)");
+      linha.addColorStop(0.75, "rgba(255,214,180,.55)");
+      linha.addColorStop(1, "rgba(255,214,180,0)");
+      g.fillStyle = linha;
+      g.fillRect(X0, sy, X1 - X0, 1);
+      for (var i = 0; i < pontos.length; i++) {
+        var p = pontos[i], idade = ((fase - p.fase) % 1 + 1) % 1 * PERIODO_S;
+        var v = p.w * Math.max(0.22 + 0.08 * Math.sin(t * 1.3 + p.f), Math.exp(-idade / 1.6) * 1.05);
+        if (v < 0.05) continue;
+        var s = v > 0.55 ? 3 : 2;
+        g.globalAlpha = Math.min(1, 0.25 + v);
+        g.fillStyle = cor(Math.min(1, v));
+        g.fillRect(p.x - (s - 2) / 2, p.y - (s - 2) / 2, s, s);
+        if (p.w > 0.8 && idade < 0.04 && ecos.length < 24) ecos.push({ x: p.x + 1, y: p.y + 1, t: t });
+      }
+      g.globalAlpha = 1;
+      for (var j = ecos.length - 1; j >= 0; j--) {
+        var q = ecos[j], e = (t - q.t) / 1.4;
+        if (e >= 1 || e < 0) { ecos.splice(j, 1); continue; }
+        anel(g, q.x, q.y, 3 + (1 - Math.pow(1 - e, 3)) * 16, LARANJA, 0.7 * (1 - e), 1);
+      }
+    }
+    // Quadro parado: o satélite acabou de passar pelo arco do desmatamento
+    return { desenhar: desenhar, pose: 3.2 };
+  })();
+
+  // ---------------------------------------------------------------------------
+  // Arquitetura: focos correndo pelo fluxo (creme até a API, laranja depois,
+  // já com a previsão) e a focos_saude conferindo cada peça em sequência
+  // ---------------------------------------------------------------------------
+  var fluxo = (function () {
+    var c = document.getElementById("fluxo"), g = c.getContext("2d");
+    var XI = 60, XF = 1600, Y = 150, X_API = 1004, X_PAINEL = 1600, PARTICULAS = 28, VELOCIDADE = 230;
+    var VIGIADOS = [1004, 692, 376, 1316, 60], CICLO_SAUDE_S = 4.5, ESPERA_LINHAS_S = 1.5;
+    var rotuloSaude = document.getElementById("dag-saude");
+    g.setTransform(2, 0, 0, 2, 0, 0);
+
+    function desenhar(t) {
+      g.clearRect(0, 0, 1660, 640);
+      var u = t - ESPERA_LINHAS_S;
+      if (u < 0) return;
+      var entrada = Math.min(1, u / 0.6);
+      for (var i = 0; i < PARTICULAS; i++) {
+        var x = XI + ((u * VELOCIDADE + i * (XF - XI) / PARTICULAS + Math.sin(i * 7.3) * 18) % (XF - XI) + (XF - XI)) % (XF - XI);
+        var enriquecido = x > X_API;
+        g.strokeStyle = enriquecido ? "rgba(255,138,80,.45)" : "rgba(237,230,218,.28)";
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(Math.max(XI, x - 26), Y);
+        g.lineTo(x, Y);
+        g.stroke();
+        brilho(g, enriquecido ? BRILHO_LARANJA : BRILHO_CREME, x, Y, enriquecido ? 14 + 4 * Math.sin(i) : 11, 0.9 * entrada);
+      }
+      for (var r = 0; r < 2; r++) {
+        var rr = (u * 0.7 + r * 0.5) % 1;
+        anel(g, X_API, Y, 22 + rr * 46, LARANJA, 0.5 * (1 - rr) * entrada, 1.5);
+      }
+      var rp = (u * 0.45) % 1;
+      anel(g, X_PAINEL, Y, 20 + rp * 40, LARANJA, 0.4 * (1 - rp) * entrada, 1.5);
+      // focos_saude: um anel creme em cada peça vigiada, uma depois da outra
+      var ciclo = u % CICLO_SAUDE_S, vigiando = false;
+      for (var k = 0; k < VIGIADOS.length; k++) {
+        var e = (ciclo - k * 0.45) / 0.9;
+        if (e < 0 || e >= 1) continue;
+        vigiando = true;
+        anel(g, VIGIADOS[k], Y, 18 + e * 30, CREME, 0.55 * (1 - e), 1.5);
+      }
+      if (rotuloSaude) rotuloSaude.classList.toggle("vigiando", vigiando);
+    }
+    return { desenhar: desenhar, pose: 3.4 };
+  })();
+
+  // ---------------------------------------------------------------------------
+  // Demo: o dia percorrendo o roteiro até o alerta
+  // ---------------------------------------------------------------------------
+  var roteiro = (function () {
+    var c = document.getElementById("roteiro"), g = c.getContext("2d");
+    var XI = 60, XF = 1440, Y = 70, PARTICULAS = 3, VELOCIDADE = 320, ESPERA_S = 2.2;
+    g.setTransform(2, 0, 0, 2, 0, 0);
+    function desenhar(t) {
+      g.clearRect(0, 0, 1660, 420);
+      var u = t - ESPERA_S;
+      if (u < 0) return;
+      var entrada = Math.min(1, u / 0.6);
+      for (var i = 0; i < PARTICULAS; i++) {
+        var x = XI + ((u * VELOCIDADE + i * (XF - XI) / PARTICULAS) % (XF - XI));
+        g.strokeStyle = "rgba(255,214,180,.55)";
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.moveTo(Math.max(XI, x - 44), Y);
+        g.lineTo(x, Y);
+        g.stroke();
+        brilho(g, BRILHO_LARANJA, x, Y, 26, entrada);
+      }
+      for (var r = 0; r < 2; r++) {
+        var rr = (u * 0.6 + r * 0.5) % 1;
+        anel(g, XF, Y, 20 + rr * 48, LARANJA, 0.55 * (1 - rr) * entrada, 1.5);
+      }
+    }
+    return { desenhar: desenhar, pose: 4.0 };
+  })();
+
+  var ANIMACOES = [mapa, fluxo, null, null, roteiro];
+
+  // Quadro parado de cada animação, para quem pede movimento reduzido
+  ANIMACOES.forEach(function (a) { if (a) a.desenhar(a.pose); });
+  if (document.getElementById("dag-saude")) document.getElementById("dag-saude").classList.remove("vigiando");
+
+  // ---------------------------------------------------------------------------
+  // Modo apresentação (só na tela)
+  // ---------------------------------------------------------------------------
+  raiz.classList.add("deck");
+
+  function ajustar() {
+    raiz.style.setProperty("--escala", Math.min(window.innerWidth / LARGURA, window.innerHeight / ALTURA));
+  }
+  function depois(ms, fn) { temporizadores.push(window.setTimeout(fn, ms)); }
+  function limparTemporizadores() { temporizadores.forEach(window.clearTimeout); temporizadores = []; }
+
+  function formatar(valor, casas) {
+    return valor.toFixed(casas).replace(".", ",");
+  }
+  function contar(el) {
+    var alvo = Number(el.getAttribute("data-contar")), casas = Number(el.getAttribute("data-casas") || 0);
+    var sufixo = el.getAttribute("data-sufixo") || "", inicio = performance.now();
+    function passo(agora) {
+      // O carimbo do quadro pode ser anterior ao início: o progresso fica entre 0 e 1
+      var p = Math.min(1, Math.max(0, (agora - inicio) / DURACAO_CONTAGEM_MS)), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = formatar(alvo * e, casas) + sufixo;
+      if (p < 1) window.requestAnimationFrame(passo);
+    }
+    el.textContent = formatar(0, casas) + sufixo;
+    window.requestAnimationFrame(passo);
+  }
+  function digitar(terminal) {
+    var atraso = 200;
+    terminal.querySelectorAll(".linha.digitar").forEach(function (l) {
+      var n = l.textContent.length, dur = Math.round(n / LETRAS_POR_SEGUNDO * 1000);
+      l.classList.remove("rodando");
+      l.style.setProperty("--n", n);
+      l.style.setProperty("--largura", (n + 1) + "ch");
+      l.style.setProperty("--dur", dur + "ms");
+      depois(atraso, function () { l.classList.add("rodando"); });
+      atraso += dur + 120;
+    });
+    terminal.querySelectorAll(".linha.resposta").forEach(function (l, i) {
+      l.classList.remove("visivel");
+      depois(atraso + 500 + i * 150, function () { l.classList.add("visivel"); });
+    });
+  }
+  function aoEntrar(el) {
+    if (el.hasAttribute("data-contar")) contar(el);
+    el.querySelectorAll("[data-contar]").forEach(contar);
+    if (el.classList.contains("terminal")) digitar(el);
+  }
+
+  function prepararSlide(s, deProgresso) {
+    var entradas = Array.prototype.slice.call(s.querySelectorAll("[data-entra]"));
+    var linhas = Array.prototype.slice.call(s.querySelectorAll(".desenhar"));
+    var barra = s.querySelector(".barra span");
+    s.classList.add("sem-transicao");
+    entradas.forEach(function (el) { el.classList.add("oculto"); });
+    linhas.forEach(function (l) { l.style.strokeDashoffset = l.getAttribute("data-comp"); });
+    if (barra) barra.style.width = deProgresso + "%";
+    void s.offsetWidth;
+    s.classList.remove("sem-transicao");
+    if (barra) depois(60, function () { barra.style.width = s.getAttribute("data-progresso") + "%"; });
+    depois(300, function () { linhas.forEach(function (l) { l.style.strokeDashoffset = 0; }); });
+    var t = INICIO_ENTRADAS_MS;
+    entradas.forEach(function (el) {
+      depois(t, function () { el.classList.remove("oculto"); aoEntrar(el); });
+      t += PASSO_ENTRADAS_MS;
+    });
+  }
+
+  function mostrar(i) {
+    i = Math.max(0, Math.min(slides.length - 1, i));
+    if (i === atual) return;
+    var anterior = atual >= 0 ? slides[atual] : null;
+    var deProgresso = anterior ? anterior.getAttribute("data-progresso") : 0;
+    limparTemporizadores();
+    slides.forEach(function (s) { s.classList.remove("saindo"); });
+    if (anterior) {
+      anterior.classList.remove("ativo");
+      anterior.classList.add("saindo");
+      window.setTimeout(function () { anterior.classList.remove("saindo"); }, TROCA_SLIDE_MS);
+    }
+    atual = i;
+    slides[i].classList.add("ativo");
+    inicioSlide = performance.now();
+    if (!reduzir) prepararSlide(slides[i], deProgresso);
+    try { window.history.replaceState(null, "", "#" + (i + 1)); } catch (e) { /* arquivo local */ }
+  }
+
+  function quadro(agora) {
+    var a = ANIMACOES[atual];
+    if (a && !reduzir) a.desenhar(Math.max(0, agora - inicioSlide) / 1000 + (a === mapa ? mapa.pose : 0));
+    window.requestAnimationFrame(quadro);
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].indexOf(e.key) >= 0) { mostrar(atual + 1); e.preventDefault(); }
+    if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].indexOf(e.key) >= 0) { mostrar(atual - 1); e.preventDefault(); }
+    if (e.key === "Home") mostrar(0);
+    if (e.key === "End") mostrar(slides.length - 1);
+  });
+  document.addEventListener("click", function () { mostrar(atual + 1); });
+  window.addEventListener("resize", ajustar);
+  ajustar();
+  mostrar(Math.max(0, (parseInt(window.location.hash.slice(1), 10) || 1) - 1));
+  window.requestAnimationFrame(quadro);
+})();
+</script>
+</body>
+</html>

@@ -3,8 +3,9 @@
 A apresentação tem no máximo 10 minutos (passou disso, zero no quesito) e só
 um integrante apresenta. A demo ao vivo vale 60% da nota: 35% o fluxo
 enriquecido e 25% a orquestração. Tudo roda no projeto de verdade e é puxado
-pelo Airflow, que liga as peças na frente do professor. O conteúdo dos slides
-está em [apresentacao.md](apresentacao.md).
+pelo Airflow, que liga as peças na frente do professor. Os slides são o
+[entrega/trabalho_final_pdm.html](entrega/trabalho_final_pdm.html), com o conteúdo
+detalhado em [apresentacao.md](apresentacao.md).
 
 ## Na véspera
 
@@ -28,6 +29,8 @@ está em [apresentacao.md](apresentacao.md).
 
 ## 15 minutos antes
 
+- [ ] Abrir os slides (`docs/entrega/trabalho_final_pdm.html`) no Chrome, com
+      internet (as fontes vêm do Google Fonts), em tela cheia (F11), no slide 1.
 - [ ] `focos_saude` verde no Airflow e na página **Saúde** do painel.
 - [ ] Conferir a API: `python3 api/testar_api.py` (token, paridade, 422 e
       latência).
@@ -41,7 +44,7 @@ está em [apresentacao.md](apresentacao.md).
 
 | Minuto | O que mostrar | Critério |
 |---|---|---|
-| 0 a 3 | 4 slides: problema, arquitetura integrada, decisões, números | Apresentação (10%) |
+| 0 a 3 | Slides: capa, arquitetura integrada, decisões, números e o roteiro da demo (setas ou espaço avançam) | Apresentação (10%) |
 | 3 a 4 | Airflow: disparar `focos_ingestao_diaria` com `dia` = o dia escolhido (AAAA-MM-DD) e `teste` = `false`. Mostrar as tarefas: download, checagem do Dataflow e de `ops_replays`, replay | Orquestração (25%) |
 | 4 a 5 | Cloud Run Job `job-replay-focos` publicando no Pub/Sub (execução e logs) | Disparo de eventos (35%) |
 | 5 a 6 | Grafo do Dataflow com o passo `Inferir` e seus contadores; logs da API recebendo lotes (tamanho do lote e tempo) | Dataflow chamando a API (35%) |
