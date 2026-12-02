@@ -12,7 +12,7 @@
       "name": "api_url",
       "label": "URL da API de previsao",
       "helpText": "URL base do Cloud Run, sem a rota. Exemplo: https://api-foco-intenso-21360820866.us-central1.run.app",
-      "regexes": ["^https://[^\\s/]+$"]
+      "regexes": ["^https://[^/ ]+$"]
     },
     {
       "name": "dataset",
