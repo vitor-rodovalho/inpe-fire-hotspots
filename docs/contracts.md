@@ -242,10 +242,15 @@ publicado. No template, ela faz o mesmo pedido do `pipeline/template_run.sh`
 (sem `--teste`), montado em `orchestration/dags/comum/config.py`:
 
 - `jobName`: `DATAFLOW_JOB`;
-- `parameters`: os da tabela da seção [Flex Template](#flex-template-pipeline),
-  com `api_url` = a URL fixa do Cloud Run e os demais do `config.env`.
-  `orchestration/tests/test_config_sql.py` confere cada nome e valor contra o
-  `pipeline/metadata.json`: parâmetro novo no template entra também no `config.py`;
+- `parameters`, com os nomes do `pipeline/metadata.json` (com `_`, tabela da
+  seção [Flex Template](#flex-template-pipeline)): `projeto`, `dataset`,
+  `assinatura`, `api_url` (a URL fixa do Cloud Run, a mesma de `url_api` em
+  `infra/common.sh`), `api_segredo`, `api_tamanho_lote`, `api_espera_lote_s`,
+  `api_timeout_s` e `api_tentativas` (do `config.env`). `referencias` não vai:
+  não é parâmetro do template, e no Dataflow as referências vêm do BigQuery.
+  `orchestration/tests/test_config_sql.py` confere cada nome, valor e
+  obrigatório contra o `pipeline/metadata.json`: parâmetro novo no template
+  entra também no `config.py`;
 - `environment`: o mesmo ambiente da seção Flex Template.
 
 A `focos_desligar_ambiente` drena pelo prefixo `DATAFLOW_JOB`, então desliga
