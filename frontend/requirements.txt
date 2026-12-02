@@ -1,0 +1,8 @@
+# Dependências do painel (imagem do Cloud Run). Versões fixadas para o build ser reproduzível.
+# O Streamlit já traz o pydeck (mapa) e o altair (gráficos).
+streamlit==1.50.0
+google-cloud-bigquery==3.47.0
+db-dtypes==1.9.0
+pandas==2.3.3
+numpy==2.3.4                 # Mais novo que isso, o pandas 2.3 avisa que vai quebrar com datas
+requests==2.34.2

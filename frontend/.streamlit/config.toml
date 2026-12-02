@@ -1,0 +1,14 @@
+# Configuração do Streamlit, igual na máquina e no Cloud Run.
+[server]
+headless = true
+maxUploadSize = 1          # O painel não recebe arquivos
+
+[browser]
+gatherUsageStats = false   # Sem telemetria do Streamlit
+
+[client]
+toolbarMode = "viewer"     # Esconde o menu de desenvolvedor de quem vê o painel
+
+[theme]
+base = "light"
+primaryColor = "#bd0026"   # O vermelho do topo da escala de probabilidade
