@@ -2,8 +2,12 @@
 
 Base para o PDF da entrega e para os 3 primeiros minutos da apresentação
 (4 slides). O roteiro da demo está em [checklist_apresentacao.md](checklist_apresentacao.md).
-Os campos marcados com **(a medir)** são preenchidos com os números de cada
-peça depois do replay de um dia ponta a ponta.
+O PDF da entrega (capa com o link do GitHub, os 4 slides e onde está cada
+parte) é [entrega/trabalho_final_pdm.pdf](entrega/trabalho_final_pdm.pdf),
+gerado de [entrega/apresentacao.html](entrega/apresentacao.html) pelo comando
+que está no início do HTML.
+Os números vêm das evidências de cada frente (`docs/*_evidence.md`); os do
+replay de um dia inteiro em produção entram depois da demo.
 
 ## Slide 1. O problema
 
@@ -45,15 +49,17 @@ O diagrama do [README](../README.md#arquitetura). Em uma frase por peça:
 | Medida | Valor | Fonte |
 |---|---|---|
 | ROC AUC do modelo no mês de teste | 0,725 (regressão logística: 0,649) | `docs/model_metrics.md` |
-| Paridade em produção: diferença máxima API x `ML.PREDICT` | **(a medir)**; nos dados de teste: 0,00005 em 6.278 focos, nenhuma classe diferente | `sql/demo/09_paridade_producao.sql` |
-| Latência ponta a ponta (`publicado_em` até `inferido_em`), p50 e p95 | **(a medir)** | `sql/demo/10_desempenho_inferencia.sql` |
-| Latência da API por lote, p50 e p95, e tamanho médio do lote | **(a medir)** | `docs/api_evidence.md`, logs da API |
-| Vazão sustentada com 1 worker (focos/s) | **(a medir)** | `sql/demo/10_desempenho_inferencia.sql` |
-| Focos com `falha_api` e quantos a reinferência recuperou | **(a medir)** | `sql/demo/10_desempenho_inferencia.sql` |
-| Precisão e recall da API no streaming contra o mês de teste (0,183 e 0,649) | **(a medir)** | Página **Modelo em produção** do painel, `sql/demo/08` |
-| Custo por dia de cada peça ligada (Dataflow, VM, Cloud Run) | **(a medir)** | Faturamento por SKU |
+| Focos com previsão no streaming, com a API real | 1000 de 1000, nenhum `falha_api`; 19 de 19 mensagens inválidas em `streaming_erros` | `docs/streaming_evidence.md` |
+| Uma requisição por lote, não por foco | 206 chamadas a `/predict/lote` para 1000 focos (4,9 por lote, a 95 focos/s) | `docs/streaming_evidence.md` |
+| Chamada do Dataflow à API, p50 e p95 (os dois em `us-central1`) | 42 ms e 521 ms | `docs/streaming_evidence.md` |
+| Da publicação no Pub/Sub até a previsão na Silver, p50 e p95 | 13,8 s e 20,8 s (Trabalho 2, sem a API e com fila: mediana de 824 s) | `docs/streaming_evidence.md` |
+| API medida de fora, por proxy no Brasil (mediana) | 311 ms com lotes de 50; 447 ms com lotes de 200 | `docs/api_evidence.md` |
+| Paridade API x `ML.PREDICT` | Nos dados de teste: diferença máxima de 0,00005 em 6.278 focos, nenhuma classe diferente | `sql/demo/09_paridade_producao.sql` |
+| Airflow numa VM | US$ 1,60 por dia ligada, contra US$ 10 a 15 do Cloud Composer | `orchestration/README.md` |
 
-Para comparar: no Trabalho 2, sem a API no caminho, o replay de 18 dias de uma
-vez teve mediana de 824 s entre a publicação e a gravação, porque 1 worker não
-dava conta da fila. No Final, o replay da demo tem ritmo controlado e é de um
-dia só.
+Os números do streaming são do teste de 1000 focos de 15/10 no modo teste do
+Flex Template (job `focos-streaming-teste`, 1 worker). No replay de um dia
+inteiro em produção, `sql/demo/10_desempenho_inferencia.sql` mede a latência,
+a vazão de 1 worker e os focos com `falha_api` recuperados pela reinferência,
+e a página **Modelo em produção** do painel compara precisão e recall com os
+do mês de teste (0,183 e 0,649).

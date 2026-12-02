@@ -15,11 +15,12 @@ está em [apresentacao.md](apresentacao.md).
 
 ## 1 hora antes
 
-- [ ] Ligar a VM do Airflow:
-      `gcloud compute instances start vm-airflow-focos --zone us-central1-a`.
-- [ ] Abrir o túnel e o Airflow:
-      `gcloud compute ssh vm-airflow-focos --zone us-central1-a -- -L 8080:localhost:8080`
-      e `http://localhost:8080`.
+- [ ] Ligar a VM do Airflow: `bash orchestration/infra/vm.sh ligar` (os
+      contêineres sobem sozinhos; `vm.sh status` confirma).
+- [ ] Abrir o túnel e o Airflow: `bash orchestration/infra/tunel.sh` (deixar o
+      terminal aberto) e `http://localhost:8080`.
+- [ ] Conferir que as DAGs estão ativas (todas nascem pausadas) e que a
+      `focos_saude` rodou nos últimos 15 minutos.
 - [ ] Disparar a DAG `focos_ligar_ambiente`: sobe o Dataflow pelo Flex Template
       (leva alguns minutos) e deixa a API com 1 instância mínima.
 - [ ] Painel sem cold start: `bash frontend/deploy.sh --min 1` (ou só subir a
@@ -41,7 +42,7 @@ está em [apresentacao.md](apresentacao.md).
 | Minuto | O que mostrar | Critério |
 |---|---|---|
 | 0 a 3 | 4 slides: problema, arquitetura integrada, decisões, números | Apresentação (10%) |
-| 3 a 4 | Airflow: disparar `focos_ingestao_diaria` com o parâmetro `dia` = o dia escolhido. Mostrar as tarefas: download, checagem do Dataflow e de `ops_replays`, replay | Orquestração (25%) |
+| 3 a 4 | Airflow: disparar `focos_ingestao_diaria` com `dia` = o dia escolhido (AAAA-MM-DD) e `teste` = `false`. Mostrar as tarefas: download, checagem do Dataflow e de `ops_replays`, replay | Orquestração (25%) |
 | 4 a 5 | Cloud Run Job `job-replay-focos` publicando no Pub/Sub (execução e logs) | Disparo de eventos (35%) |
 | 5 a 6 | Grafo do Dataflow com o passo `Inferir` e seus contadores; logs da API recebendo lotes (tamanho do lote e tempo) | Dataflow chamando a API (35%) |
 | 6 a 8 | Painel: o mapa enchendo com focos coloridos pela probabilidade; a página **Modelo em produção** com a latência e a taxa de falha. No BigQuery, as colunas novas da Silver (`probabilidade_intenso`, `status_inferencia`, `inferido_em`) | Verificação dos resultados (35%) |
@@ -64,8 +65,8 @@ LIMIT 20;
 - [ ] Disparar `focos_desligar_ambiente`: drena o Dataflow e volta a API para 0
       instâncias.
 - [ ] Painel de volta a 0 instâncias: `bash frontend/deploy.sh` (sem `--min`).
-- [ ] Parar a VM do Airflow:
-      `gcloud compute instances stop vm-airflow-focos --zone us-central1-a`.
+- [ ] Parar a VM do Airflow: `bash orchestration/infra/vm.sh parar` (com ela
+      parada nenhuma DAG roda, nem a ingestão diária).
 - [ ] No dia seguinte, conferir em Faturamento > Relatórios que nada ficou
       ligado.
 
@@ -73,7 +74,11 @@ LIMIT 20;
 
 - Vídeo da demo completa, gravado no ensaio geral.
 - Painel lendo os dados de teste: `DATASET_TESTE=focos_teste bash frontend/run_local.sh`
-  (rodar antes `sql/teste/02_dados_final.sql` para renovar os horários).
+  (rodar antes `DATASET_TESTE=focos_teste bash sql/run_sql.sh sql/teste/02_dados_final.sql`
+  para renovar os horários).
+- Ensaio sem tocar na produção: `focos_ingestao_diaria` com `teste = true`
+  publica no tópico de teste, que só o job de teste da Frente A lê
+  (`pipeline/template_run.sh --teste`), e grava no `focos_teste`.
 - `scripts/demo.py --offline`: chama a API com focos fixos, sem BigQuery.
-- Evidências gravadas: `docs/api_evidence.md`, `docs/streaming_evidence.md` e
-  os números de [apresentacao.md](apresentacao.md).
+- Evidências gravadas: `docs/api_evidence.md`, `docs/streaming_evidence.md`,
+  `docs/orchestration_evidence.md` e os números de [apresentacao.md](apresentacao.md).
