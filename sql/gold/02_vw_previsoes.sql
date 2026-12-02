@@ -32,9 +32,9 @@
 -- colunas do Trabalho 2 continuam com os mesmos nomes e na mesma ordem: quem
 -- lia a versão com ML.PREDICT continua funcionando.
 --
--- Rodar depois das colunas novas da Silver (sql/streaming/04, Frente A) e de
--- inferencias_reprocessadas (sql/ops/, Frente C). Rodar de novo só substitui
--- a definição.
+-- Rodar depois de sql/streaming/04_silver_colunas_inferencia.sql (as colunas
+-- da inferência na Silver) e de sql/ops/03_inferencias_reprocessadas.sql.
+-- Rodar de novo só substitui a definição.
 --
 -- Executar: bash sql/run_sql.sh sql/gold/02_vw_previsoes.sql
 -- =============================================================================
