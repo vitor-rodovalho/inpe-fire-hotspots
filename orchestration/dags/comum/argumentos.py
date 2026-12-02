@@ -51,7 +51,7 @@ def download_mensal(mes: dt.date) -> list[str]:
 
 
 def replay(dia: dt.date, fator: float, topico_teste: str | None = None) -> list[str]:
-    """Publica um dia. Com topico_teste, vai para o tópico que nenhum Dataflow lê."""
+    """Publica um dia. Com topico_teste, vai para o tópico que o Dataflow de produção não lê."""
     argumentos = ["--inicio", dia.isoformat(), "--fator", f"{fator:g}"]
     if topico_teste:
         argumentos += ["--topico", topico_teste]

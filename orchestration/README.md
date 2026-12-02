@@ -128,8 +128,9 @@ falham ou degradam como descrito acima.
 No dia a dia: `bash orchestration/infra/vm.sh ligar|parar|status|atualizar`.
 
 Para testar sem tocar em produção: a `focos_ingestao_diaria` com
-`teste = true` publica no tópico `focos-replay-teste` (que nenhum Dataflow lê)
-e grava no `focos_teste`; a `focos_reinferencia` com `teste = true` lê e grava
+`teste = true` publica no tópico `focos-replay-teste` (o Dataflow de produção não lê;
+só o job de teste da Frente A, `pipeline/template_run.sh --teste`) e grava no
+`focos_teste`; a `focos_reinferencia` com `teste = true` lê e grava
 no `focos_teste`. Os dados de teste saem do script da Frente D, e as tabelas
 de operação passam por cima dele para ganhar as duas colunas que as DAGs
 gravam (`ops_replays.resultado` e `inferencias_reprocessadas.status_inferencia`):

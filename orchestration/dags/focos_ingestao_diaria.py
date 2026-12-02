@@ -20,8 +20,10 @@ Todo dia às 10h UTC (ou à mão, com o parâmetro `dia`):
    das linhas do arquivo, em até `INGESTAO_ESPERA_SILVER_MIN` minutos).
 
 **Parâmetros:** `dia` (`AAAA-MM-DD`, vazio = ontem em UTC) e `teste`
-(publica no tópico `focos-replay-teste`, que nenhum Dataflow lê, registra em
-`focos_teste.ops_replays` e pula a conferência na Silver). Com `teste`, dá
+(publica no tópico `focos-replay-teste`, que o Dataflow de produção não lê,
+registra em `focos_teste.ops_replays` e pula a conferência na Silver). Só o
+job de teste da Frente A (`pipeline/template_run.sh --teste`) lê esse tópico,
+se estiver ligado. Com `teste`, dá
 para ensaiar a DAG inteira contra os Jobs reais sem duplicar nada.
 
 `max_active_runs=1`: duas execuções ao mesmo tempo poderiam publicar o mesmo dia.
@@ -95,7 +97,7 @@ with DAG(
     @task.short_circuit
     def pode_publicar(dia: str, teste: bool) -> bool:
         if teste:
-            print("Modo teste: publica no tópico de teste, que nenhum Dataflow lê.")
+            print("Modo teste: publica no tópico de teste, que o Dataflow de produção não lê.")
             return True
         estado = gcp.estado_dataflow()
         if estado != "JOB_STATE_RUNNING":
