@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publica o Flex Template do pipeline de streaming:
-#   1. constrói a imagem (pipeline/Dockerfile) no Cloud Build e guarda no
-#      ARTIFACT_REPO, com o commit como tag;
+#   1. constrói a imagem (pipeline/Dockerfile) com o Docker da máquina e a
+#      envia ao ARTIFACT_REPO, com o commit como tag;
 #   2. grava em DATAFLOW_TEMPLATE o arquivo do template, que aponta para essa
 #      imagem e traz os parâmetros de pipeline/metadata.json.
 #
@@ -9,8 +9,12 @@
 # caminho do template e dos parâmetros. Rode de novo sempre que o código de
 # pipeline/ mudar: o arquivo do template passa a apontar para a imagem nova.
 #
-# Custo: alguns minutos de Cloud Build e uma imagem de ~2 GB no Artifact Registry.
-# Não precisa de Docker na máquina.
+# Por que não o Cloud Build: o construtor padrão dele usa um Docker antigo,
+# que não abre as camadas comprimidas com zstd da imagem do Beam 2.77.0 e para
+# com "archive/tar: invalid tar header". O Docker do Cloud Shell abre.
+#
+# Custo: só o armazenamento da imagem (~1 GB) no Artifact Registry.
+# Precisa de Docker na máquina; o Cloud Shell já tem.
 #
 # Pré-requisitos: infra/09_artifact_registry.sh e a leitura do repositório pela
 # conta do Dataflow (roles/artifactregistry.reader em ARTIFACT_REPO).
@@ -23,8 +27,17 @@ cd "${RAIZ_REPO}/pipeline"
 TAG="$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- . || echo '-alterado')"
 IMAGEM="${REGIAO}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/${DATAFLOW_IMAGEM}:${TAG}"
 
-log "Construindo ${IMAGEM} no Cloud Build"
-gcloud builds submit . --tag="${IMAGEM}"
+if ! command -v docker >/dev/null 2>&1; then
+  echo "ERRO: este script precisa do Docker. Rode no Cloud Shell." >&2
+  exit 1
+fi
+
+log "Construindo ${IMAGEM} com o Docker local"
+gcloud auth configure-docker "${REGIAO}-docker.pkg.dev" --quiet
+docker build --platform=linux/amd64 --tag="${IMAGEM}" .
+
+log "Enviando a imagem ao Artifact Registry"
+docker push "${IMAGEM}"
 
 log "Gravando o template em ${DATAFLOW_TEMPLATE}"
 gcloud dataflow flex-template build "${DATAFLOW_TEMPLATE}" \

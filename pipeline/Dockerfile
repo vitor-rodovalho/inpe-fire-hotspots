@@ -9,7 +9,9 @@
 # focos_stream pelo setup.py (FLEX_TEMPLATE_PYTHON_SETUP_FILE), como o
 # deploy.sh já fazia. Assim o template só precisa dos parâmetros do pipeline.
 #
-# Construída pelo Cloud Build em template_build.sh (não precisa de Docker local).
+# Construída com o Docker local (Cloud Shell) em template_build.sh. O Cloud
+# Build não serve: o Docker antigo do construtor dele não abre as camadas zstd
+# da imagem do Beam.
 
 # Versões fixas: o Beam aqui é o mesmo do apache-beam do requirements.txt
 # testado (2.77.0), e o lançador é uma versão publicada pelo Google
