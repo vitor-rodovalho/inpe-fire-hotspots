@@ -74,3 +74,13 @@ def test_view_inexistente_mostra_erro_sem_derrubar_a_pagina(monkeypatch, bigquer
 def test_saude_mostra_falha(bigquery_falso):
     app = rodar("saude.py")
     assert any("em falha agora" in e.value for e in app.error)
+
+
+def test_saude_mostra_unidades_e_conciliacao(bigquery_falso):
+    app = rodar("saude.py")
+    textos = [m.value for m in app.markdown]
+    assert "140 ms" in textos
+    assert "25.000 mensagens" in textos
+    assert any("HTTP 200, modelo foco_intenso_v1" in c.value for c in app.caption)
+    assert any("pior dia 07/10: 99,0%" in c.value for c in app.caption)
+    assert app.expander[0].label.startswith("Conciliação com o arquivo mensal: 2 dia(s)")

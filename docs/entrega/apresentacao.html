@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Trabalho Final PDM: focos de calor do INPE</title>
+<!--
+  Fonte do PDF da entrega (slides 16:9). O conteúdo é o de docs/apresentacao.md
+  e o diagrama resume o do README. Gerar o PDF:
+    google-chrome --headless=new --no-pdf-header-footer \
+      --print-to-pdf=docs/entrega/trabalho_final_pdm.pdf docs/entrega/apresentacao.html
+-->
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: Lato, "Noto Sans", "Liberation Sans", sans-serif;
+    color: #1f2937;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  code, .mono { font-family: "Ubuntu Mono", "DejaVu Sans Mono", monospace; }
+  code { background: #f3f4f6; border-radius: 4px; padding: 0 4px; font-size: 0.92em; }
+
+  .slide {
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    padding: 46px 64px 58px;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+    background: #ffffff;
+  }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  .slide::before {
+    content: "";
+    position: absolute; left: 0; top: 0; bottom: 0; width: 10px;
+    background: linear-gradient(#f59e0b, #c2410c);
+  }
+  .rotulo {
+    font-size: 15px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: #c2410c; margin: 0 0 6px;
+  }
+  h1 { font-size: 38px; line-height: 1.15; margin: 0 0 22px; font-weight: 800; }
+  p, li { font-size: 21px; line-height: 1.42; }
+  ul { margin: 0; padding-left: 24px; }
+  li { margin-bottom: 12px; }
+  li::marker { color: #c2410c; }
+  .rodape {
+    position: absolute; left: 64px; right: 64px; bottom: 20px;
+    display: flex; justify-content: space-between;
+    font-size: 13px; color: #6b7280;
+  }
+
+  /* Capa */
+  .capa { background: linear-gradient(135deg, #fff7ed 0%, #ffffff 55%); }
+  .capa .titulo { font-size: 52px; line-height: 1.1; font-weight: 800; margin: 70px 0 18px; max-width: 1000px; }
+  .capa .subtitulo { font-size: 26px; color: #374151; margin: 0 0 48px; max-width: 980px; }
+  .capa .linha { font-size: 21px; margin: 0 0 10px; }
+  .capa .linha b { color: #c2410c; }
+  .capa a { color: #c2410c; font-weight: 700; text-decoration: none; }
+  .capa .link-grande { font-size: 28px; margin: 34px 0 0; }
+
+  /* Duas colunas */
+  .colunas { display: grid; grid-template-columns: 1.35fr 1fr; gap: 48px; align-items: start; }
+  .numeros { display: grid; gap: 18px; }
+  .numero {
+    border: 1px solid #fed7aa; background: #fff7ed; border-radius: 12px; padding: 16px 22px;
+  }
+  .numero .valor { font-size: 40px; font-weight: 800; color: #c2410c; line-height: 1.1; }
+  .numero .texto { font-size: 17px; color: #374151; }
+  .nota { font-size: 17px; color: #4b5563; margin-top: 18px; }
+
+  /* Tabelas */
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid #e5e7eb; }
+  th { font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; border-bottom: 2px solid #c2410c; }
+  td { font-size: 18px; line-height: 1.32; }
+  td:first-child { font-weight: 700; width: 36%; }
+  .tabela-numeros td:first-child { width: 38%; }
+  .tabela-numeros td:nth-child(2) { font-weight: 700; color: #9a3412; width: 37%; }
+  .tabela-numeros td:last-child { font-size: 15px; color: #6b7280; }
+
+  /* Arquitetura */
+  .diagrama { width: 100%; height: 470px; display: block; margin-top: -6px; }
+  .diagrama text { font-family: Lato, "Noto Sans", sans-serif; fill: #1f2937; }
+  .diagrama .no { fill: #ffffff; stroke: #c2410c; stroke-width: 1.6; }
+  .diagrama .no-api { fill: #fff7ed; stroke: #c2410c; stroke-width: 2.4; }
+  .diagrama .grupo { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.2; stroke-dasharray: 5 4; }
+  .diagrama .airflow { fill: #eef2ff; stroke: #6366f1; stroke-width: 1.4; }
+  .diagrama .dag { fill: #ffffff; stroke: #818cf8; stroke-width: 1.2; }
+  .diagrama .t1 { font-size: 15px; font-weight: 700; }
+  .diagrama .t2 { font-size: 12.5px; fill: #4b5563; }
+  .diagrama .tg { font-size: 13px; font-weight: 700; fill: #475569; }
+  .diagrama .tdag { font-family: "Ubuntu Mono", monospace; font-size: 13px; fill: #3730a3; }
+  .diagrama .rot { font-size: 12px; fill: #6b7280; font-style: italic; }
+  .diagrama .seta { fill: none; stroke: #4b5563; stroke-width: 1.7; }
+  .diagrama .controle { fill: none; stroke: #6366f1; stroke-width: 1.5; stroke-dasharray: 6 4; }
+  .legendas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; margin-top: 4px; }
+  .legendas p { font-size: 15.5px; line-height: 1.38; margin: 0; }
+  .legendas b { color: #c2410c; }
+
+  .repo-link { font-size: 26px; margin: 0 0 22px; }
+  .repo-link a { color: #c2410c; font-weight: 700; text-decoration: none; }
+  ol { margin: 0; padding-left: 26px; }
+  ol li { font-size: 19px; margin-bottom: 10px; }
+  h2 { font-size: 22px; margin: 0 0 12px; color: #374151; }
+</style>
+</head>
+<body>
+
+<!-- Capa -->
+<section class="slide capa">
+  <p class="rotulo">Processamento de Dados Massivos · Trabalho Final</p>
+  <div class="titulo">Focos de calor do INPE: streaming com inferência, orquestração e painel na GCP</div>
+  <p class="subtitulo">O Dataflow chama a API do modelo no Cloud Run para cada lote de focos, a previsão entra
+    nas camadas Silver e Gold, um Apache Airflow dispara e vigia o ecossistema e um painel em Streamlit
+    mostra tudo ao vivo.</p>
+  <p class="linha"><b>Grupo:</b> Acsa Mendes, Emmanuel Fernandes, Gabriel Soares e Vitor Hugo Rodovalho</p>
+  <p class="linha"><b>Entrega:</b> 02/12/2026 · <b>Apresentação:</b> 04/12/2026</p>
+  <p class="link-grande">Repositório:
+    <a href="https://github.com/vitor-rodovalho/inpe-fire-hotspots">github.com/vitor-rodovalho/inpe-fire-hotspots</a></p>
+</section>
+
+<!-- Slide 1 -->
+<section class="slide">
+  <p class="rotulo">1 · O problema</p>
+  <h1>Este foco de calor vai queimar forte?</h1>
+  <div class="colunas">
+    <div>
+      <ul>
+        <li>Dado um foco detectado por satélite (INPE, dados públicos), qual a probabilidade de ele ser
+          <b>intenso</b>, isto é, com FRP acima do percentil 90 da sua órbita?</li>
+        <li>Só com o que se sabe na hora da detecção: posição, hora, satélite, bioma e o clima do INPE
+          (dias sem chuva, precipitação, risco de fogo). O FRP é o que se estima.</li>
+        <li>Por que importa: entre milhares de focos por dia, priorizar os que tendem a queimar mais forte.</li>
+        <li>O Trabalho 2 montou o batch, o streaming e a API com o modelo. O Final liga as peças e põe a
+          previsão no caminho de cada foco, em tempo real.</li>
+      </ul>
+    </div>
+    <div class="numeros">
+      <div class="numero"><div class="valor">3,3 milhões</div>
+        <div class="texto">de focos no histórico (out/2025 a set/2026), para treino e teste</div></div>
+      <div class="numero"><div class="valor">1 milhão</div>
+        <div class="texto">de focos no streaming de outubro/2026</div></div>
+      <div class="numero"><div class="valor">0,725</div>
+        <div class="texto">ROC AUC do modelo (boosted tree do BigQuery ML) no mês de teste</div></div>
+    </div>
+  </div>
+  <div class="rodape"><span>Trabalho Final PDM · Focos de calor do INPE</span><span>github.com/vitor-rodovalho/inpe-fire-hotspots</span></div>
+</section>
+
+<!-- Slide 2 -->
+<section class="slide">
+  <p class="rotulo">2 · Arquitetura integrada</p>
+  <h1 style="margin-bottom:8px">Do arquivo do INPE ao mapa, com a previsão no caminho</h1>
+  <svg class="diagrama" viewBox="0 0 1200 500" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Arquitetura: INPE, Cloud Run Jobs, Pub/Sub, Dataflow com a API, BigQuery e painel, sob o Airflow">
+    <defs>
+      <marker id="ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/>
+      </marker>
+      <marker id="ponta-controle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/>
+      </marker>
+    </defs>
+
+    <!-- Airflow -->
+    <rect class="airflow" x="150" y="6" width="905" height="80" rx="12"/>
+    <text class="tg" x="164" y="27" style="fill:#3730a3">Airflow 3 numa VM: 6 DAGs</text>
+    <rect class="dag" x="164" y="38" width="176" height="34" rx="8"/><text class="tdag" x="252" y="60" text-anchor="middle">focos_ingestao_diaria</text>
+    <rect class="dag" x="350" y="38" width="210" height="34" rx="8"/><text class="tdag" x="455" y="60" text-anchor="middle">focos_reprocessamento_batch</text>
+    <rect class="dag" x="570" y="38" width="150" height="34" rx="8"/><text class="tdag" x="645" y="60" text-anchor="middle">focos_reinferencia</text>
+    <rect class="dag" x="730" y="38" width="160" height="34" rx="8"/><text class="tdag" x="810" y="60" text-anchor="middle">focos_saude (15 min)</text>
+    <rect class="dag" x="900" y="38" width="145" height="34" rx="8"/><text class="tdag" x="972" y="60" text-anchor="middle">ligar / desligar</text>
+
+    <!-- Controle do Airflow -->
+    <path class="controle" d="M235,86 L235,133" marker-end="url(#ponta-controle)"/>
+    <text class="rot" x="242" y="114">dispara os jobs</text>
+    <path class="controle" d="M657,86 L657,118" marker-end="url(#ponta-controle)"/>
+    <text class="rot" x="664" y="106">sobe, drena e vigia</text>
+    <path class="controle" d="M947,86 L947,118" marker-end="url(#ponta-controle)"/>
+    <text class="rot" x="954" y="106">reprocessa, reinfere, grava a saúde</text>
+
+    <!-- Origem e Cloud Run Jobs -->
+    <rect class="no" x="10" y="135" width="105" height="52" rx="10"/>
+    <text class="t1" x="62" y="157" text-anchor="middle">INPE</text>
+    <text class="t2" x="62" y="175" text-anchor="middle">CSV diário e mensal</text>
+
+    <rect class="no" x="150" y="135" width="170" height="52" rx="10"/>
+    <text class="t2" x="235" y="155" text-anchor="middle">Cloud Run Job</text>
+    <text class="t1 mono" x="235" y="175" text-anchor="middle">job-download-inpe</text>
+
+    <rect class="no" x="150" y="222" width="170" height="52" rx="10"/>
+    <text class="t1" x="235" y="243" text-anchor="middle">Cloud Storage</text>
+    <text class="t2" x="235" y="262" text-anchor="middle">raw/diario, raw/mensal</text>
+
+    <rect class="no" x="150" y="309" width="170" height="52" rx="10"/>
+    <text class="t2" x="235" y="329" text-anchor="middle">Cloud Run Job</text>
+    <text class="t1 mono" x="235" y="349" text-anchor="middle">job-replay-focos</text>
+
+    <rect class="no" x="360" y="246" width="120" height="52" rx="10"/>
+    <text class="t1" x="420" y="267" text-anchor="middle">Pub/Sub</text>
+    <text class="t2" x="420" y="286" text-anchor="middle">focos-replay</text>
+
+    <path class="seta" d="M115,161 L148,161" marker-end="url(#ponta)"/>
+    <path class="seta" d="M235,187 L235,220" marker-end="url(#ponta)"/>
+    <path class="seta" d="M235,274 L235,307" marker-end="url(#ponta)"/>
+    <path class="seta" d="M320,335 L340,335 L340,272 L358,272" marker-end="url(#ponta)"/>
+    <text class="rot" x="250" y="300">foco a foco</text>
+
+    <!-- Dataflow -->
+    <rect class="grupo" x="515" y="120" width="285" height="255" rx="12"/>
+    <text class="tg" x="528" y="140">Dataflow focos-streaming (Beam)</text>
+    <rect class="no" x="527" y="240" width="120" height="64" rx="10"/>
+    <text class="t1" x="587" y="266" text-anchor="middle">Validar, limpar</text>
+    <text class="t1" x="587" y="285" text-anchor="middle">e deduplicar</text>
+    <rect class="no" x="670" y="160" width="118" height="60" rx="10"/>
+    <text class="t1" x="729" y="185" text-anchor="middle">Janela de 1 h</text>
+    <text class="t2" x="729" y="204" text-anchor="middle">por estado</text>
+    <rect class="no-api" x="670" y="290" width="118" height="60" rx="10"/>
+    <text class="t1" x="729" y="315" text-anchor="middle">Inferir</text>
+    <text class="t2" x="729" y="334" text-anchor="middle">lotes de até 200</text>
+
+    <path class="seta" d="M480,272 L525,272" marker-end="url(#ponta)"/>
+    <path class="seta" d="M647,272 L658,272 L658,190 L668,190" marker-end="url(#ponta)"/>
+    <path class="seta" d="M647,272 L658,272 L658,320 L668,320" marker-end="url(#ponta)"/>
+
+    <!-- API -->
+    <rect class="no-api" x="600" y="405" width="165" height="60" rx="10"/>
+    <text class="t1" x="682" y="430" text-anchor="middle">API no Cloud Run</text>
+    <text class="t2 mono" x="682" y="449" text-anchor="middle">POST /predict/lote</text>
+    <path class="seta" d="M729,352 L729,403" marker-start="url(#ponta)" marker-end="url(#ponta)"/>
+    <text class="rot" x="737" y="394">lote JSON + token</text>
+
+    <!-- BigQuery -->
+    <rect class="grupo" x="840" y="120" width="215" height="345" rx="12"/>
+    <text class="tg" x="852" y="140">BigQuery, dataset focos</text>
+    <rect class="no" x="852" y="152" width="191" height="46" rx="10"/>
+    <text class="t1" x="947" y="172" text-anchor="middle">Gold: agregados de 1 h</text>
+    <text class="t2 mono" x="947" y="189" text-anchor="middle">gold_agregados_janela</text>
+    <rect class="no-api" x="852" y="208" width="191" height="50" rx="10"/>
+    <text class="t1" x="947" y="229" text-anchor="middle">Silver de streaming</text>
+    <text class="t2" x="947" y="248" text-anchor="middle">cada foco com a previsão</text>
+    <rect class="no" x="852" y="268" width="191" height="50" rx="10"/>
+    <text class="t1" x="947" y="289" text-anchor="middle">Operação</text>
+    <text class="t2" x="947" y="308" text-anchor="middle">saúde, replays, reinferência</text>
+    <rect class="no" x="852" y="328" width="191" height="50" rx="10"/>
+    <text class="t1" x="947" y="349" text-anchor="middle">Views Gold</text>
+    <text class="t2" x="947" y="368" text-anchor="middle">previsões, monitoramento, saúde</text>
+    <rect class="no" x="852" y="398" width="191" height="56" rx="10"/>
+    <text class="t1" x="947" y="420" text-anchor="middle">Batch e modelo</text>
+    <text class="t2" x="947" y="440" text-anchor="middle">Bronze, Silver, gold_treino, ML</text>
+
+    <path class="seta" d="M788,190 L815,190 L815,175 L850,175" marker-end="url(#ponta)"/>
+    <path class="seta" d="M788,320 L826,320 L826,233 L850,233" marker-end="url(#ponta)"/>
+    <path class="seta" d="M852,428 L767,434" marker-end="url(#ponta)"/>
+    <text class="rot" x="772" y="420">exporta</text>
+    <path class="seta" d="M150,248 L132,248 L132,484 L947,484 L947,456" marker-end="url(#ponta)"/>
+    <text class="rot" x="420" y="478">arquivo mensal (batch)</text>
+
+    <!-- Painel -->
+    <rect class="no-api" x="1085" y="328" width="108" height="50" rx="10"/>
+    <text class="t1" x="1139" y="349" text-anchor="middle">Painel</text>
+    <text class="t2" x="1139" y="368" text-anchor="middle">Streamlit</text>
+    <path class="seta" d="M1043,353 L1083,353" marker-end="url(#ponta)"/>
+
+    <!-- Legenda -->
+    <path class="seta" d="M1070,425 L1100,425"/><text class="t2" x="1106" y="429">dados</text>
+    <path class="controle" d="M1070,447 L1100,447"/><text class="t2" x="1106" y="451">controle</text>
+  </svg>
+  <div class="legendas">
+    <p><b>Fluxo enriquecido.</b> O Dataflow valida, limpa e deduplica cada foco, manda lotes de até 200
+      ao <code>/predict/lote</code> e grava probabilidade, classe, versão do modelo e status junto do foco na Silver.</p>
+    <p><b>Orquestração.</b> O Airflow dispara o download e o replay, reprocessa o mês, recupera os focos com
+      falha da API e vigia API, Dataflow, Pub/Sub e jobs a cada 15 min, com e-mail quando um status muda.</p>
+    <p><b>Visualização.</b> Views Gold juntam a previsão do streaming e a da reinferência; o painel no Cloud
+      Run mostra o mapa ao vivo, os estados, o modelo em produção e a saúde.</p>
+  </div>
+  <div class="rodape"><span>Trabalho Final PDM · Focos de calor do INPE</span><span>github.com/vitor-rodovalho/inpe-fire-hotspots</span></div>
+</section>
+
+<!-- Slide 3 -->
+<section class="slide">
+  <p class="rotulo">3 · Decisões</p>
+  <h1>O que escolhemos e por quê</h1>
+  <table>
+    <tr><th>Decisão</th><th>Por quê</th></tr>
+    <tr><td>Lotes de até 200 focos ou 2 s (<code>POST /predict/lote</code>)</td>
+        <td>Uma requisição por foco criaria fila e custo no replay; no teste, 206 chamadas para 1000 focos</td></tr>
+    <tr><td>Janelas de 1 h fora do <code>Inferir</code></td>
+        <td>O lote perde o horário do evento; a previsão por janela sai de uma view da Gold (<code>vw_previsoes_janela</code>)</td></tr>
+    <tr><td>Foco com falha da API não é descartado</td>
+        <td>Entra na Silver com <code>falha_api</code>, e a DAG <code>focos_reinferencia</code> recupera a previsão depois</td></tr>
+    <tr><td>Reinferência numa tabela à parte</td>
+        <td>O BigQuery recusa UPDATE em linhas no buffer de streaming; a <code>vw_previsoes</code> junta as duas fontes</td></tr>
+    <tr><td>Modelo do BigQuery ML exportado para a API</td>
+        <td>Previsão em memória, sem custo por requisição; a paridade com o <code>ML.PREDICT</code> é conferida por consulta</td></tr>
+    <tr><td>Airflow numa VM, não Cloud Composer</td>
+        <td>Uns US$ 1,60 por dia ligada, contra US$ 10 a 15; as DAGs seriam as mesmas nos dois</td></tr>
+    <tr><td>Token da API só no Secret Manager</td>
+        <td>Nunca no Git nem como parâmetro visível de job; Dataflow, Airflow e painel leem o segredo</td></tr>
+  </table>
+  <div class="rodape"><span>Trabalho Final PDM · Focos de calor do INPE</span><span>github.com/vitor-rodovalho/inpe-fire-hotspots</span></div>
+</section>
+
+<!-- Slide 4 -->
+<section class="slide">
+  <p class="rotulo">4 · Números</p>
+  <h1>O que medimos</h1>
+  <table class="tabela-numeros">
+    <tr><th>Medida</th><th>Valor</th><th>Fonte</th></tr>
+    <tr><td>Focos com previsão no streaming, com a API real</td><td>1000 de 1000, nenhum <code>falha_api</code></td><td>docs/streaming_evidence.md</td></tr>
+    <tr><td>Mensagens inválidas desviadas</td><td>19 de 19 em <code>streaming_erros</code>, com o motivo</td><td>docs/streaming_evidence.md</td></tr>
+    <tr><td>Requisições à API</td><td>206 lotes para 1000 focos (a 95 focos/s)</td><td>docs/streaming_evidence.md</td></tr>
+    <tr><td>Chamada do Dataflow à API, p50 e p95</td><td>42 ms e 521 ms</td><td>docs/streaming_evidence.md</td></tr>
+    <tr><td>Da publicação no Pub/Sub à previsão na Silver, p50 e p95</td><td>13,8 s e 20,8 s</td><td>docs/streaming_evidence.md</td></tr>
+    <tr><td>API medida de fora (proxy no Brasil), mediana</td><td>311 ms (lote de 50) e 447 ms (lote de 200)</td><td>docs/api_evidence.md</td></tr>
+    <tr><td>Paridade API x <code>ML.PREDICT</code></td><td>Diferença máxima de 0,00005 em 6.278 focos</td><td>sql/demo/09_paridade_producao.sql</td></tr>
+    <tr><td>ROC AUC no mês de teste</td><td>0,725 (regressão logística: 0,649)</td><td>docs/model_metrics.md</td></tr>
+  </table>
+  <p class="nota">Streaming: teste de 1000 focos de 15/10 no modo teste do Flex Template (1 worker, API real).
+    No Trabalho 2, sem a API e com fila, a mediana da publicação à gravação foi de 824 s. A paridade foi medida
+    nos dados de teste; no replay de um dia inteiro em produção, <code>sql/demo/10_desempenho_inferencia.sql</code>
+    mede a latência, a vazão e as falhas recuperadas.</p>
+  <div class="rodape"><span>Trabalho Final PDM · Focos de calor do INPE</span><span>github.com/vitor-rodovalho/inpe-fire-hotspots</span></div>
+</section>
+
+<!-- Repositório -->
+<section class="slide">
+  <p class="rotulo">Repositório</p>
+  <h1>Onde está cada parte</h1>
+  <p class="repo-link"><a href="https://github.com/vitor-rodovalho/inpe-fire-hotspots">https://github.com/vitor-rodovalho/inpe-fire-hotspots</a></p>
+  <div class="colunas" style="grid-template-columns: 1.25fr 1fr;">
+    <table>
+      <tr><th>Pastas</th><th>O que tem</th></tr>
+      <tr><td><code>pipeline/</code>, <code>sql/streaming/</code></td><td>Dataflow com o passo <code>Inferir</code> (Flex Template)</td></tr>
+      <tr><td><code>api/</code>, <code>ingestion/</code>, <code>infra/</code></td><td>API do modelo, Cloud Run Jobs e preparação da GCP</td></tr>
+      <tr><td><code>orchestration/</code>, <code>sql/ops/</code></td><td>Airflow: as 6 DAGs, a VM e as tabelas de operação</td></tr>
+      <tr><td><code>sql/</code> (bronze a gold), <code>sql/demo/</code></td><td>Camadas Medallion, modelo e consultas da demo</td></tr>
+      <tr><td><code>frontend/</code></td><td>Painel Streamlit no Cloud Run</td></tr>
+      <tr><td><code>README.md</code>, <code>docs/</code></td><td>Arquitetura, decisões, como rodar, contratos e evidências</td></tr>
+    </table>
+    <div>
+      <h2>Na apresentação, ao vivo</h2>
+      <ol>
+        <li>O Airflow dispara a ingestão de um dia novo.</li>
+        <li>O Cloud Run Job publica os focos no Pub/Sub.</li>
+        <li>O Dataflow chama a API em lotes; a previsão aparece na Silver.</li>
+        <li>O mapa do painel enche com os focos coloridos pela probabilidade.</li>
+        <li>A <code>focos_saude</code> com falha simulada manda o e-mail de alerta.</li>
+      </ol>
+    </div>
+  </div>
+  <div class="rodape"><span>Trabalho Final PDM · Focos de calor do INPE</span><span>github.com/vitor-rodovalho/inpe-fire-hotspots</span></div>
+</section>
+
+</body>
+</html>

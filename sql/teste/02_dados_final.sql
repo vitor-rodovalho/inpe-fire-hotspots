@@ -1,17 +1,27 @@
 -- =============================================================================
--- Dados de teste do Trabalho Final: monta no dataset de teste as tabelas que as
--- views do painel leem, antes de o Dataflow com inferência (Frente A) e as DAGs
--- (Frente C) existirem.
+-- Dados de teste do Trabalho Final: preenche no dataset de teste as tabelas que
+-- as views do painel leem, com focos reais e a inferência e a operação
+-- simuladas.
 --
 --   silver_focos_streaming     Focos reais de DIA_INICIO a DIA_FIM, copiados
---                              da Silver de streaming, com as 6 colunas novas
---                              da inferência (manifesto, seção 7.3)
+--                              da Silver de streaming, com as 6 colunas da
+--                              inferência (manifesto, seção 7.3)
 --   inferencias_reprocessadas  Parte dos focos sem inferência ou com falha_api,
 --                              como se a DAG focos_reinferencia tivesse rodado
 --   ops_replays                Um registro por dia copiado
 --   ops_saude                  As 7 verificações da focos_saude a cada 15 min
---                              nas últimas 24 h, com algumas falhas e alertas
+--                              nas últimas 24 h, com falhas e um alerta, e uma
+--                              conciliacao_streaming
 --   satelites, limiar_frp      Cópias inteiras do dataset real
+--
+-- O script não cria as tabelas do streaming nem as de operação: elas saem dos
+-- SQL das Frentes A e C (comando abaixo), com os mesmos esquemas da produção.
+-- Ele só troca as próprias linhas, e o resto do dataset de teste fica como
+-- está (os focos do job de teste da Frente A, o que as DAGs da Frente C gravam
+-- com teste = true):
+--   - Silver e inferencias_reprocessadas: os dias DIA_INICIO a DIA_FIM;
+--   - ops_replays: os mesmos dias;
+--   - ops_saude: as linhas com dag_run_id começando por PREFIXO_SIMULADO.
 --
 -- A probabilidade vem do ML.PREDICT do modelo real, arredondada na 4ª casa como
 -- a API faz (api/app/main.py), então as métricas e a paridade saem com números
@@ -20,16 +30,22 @@
 -- novo renova os dados. Os sorteios usam o id do foco (FARM_FINGERPRINT), então
 -- os mesmos focos recebem o mesmo status a cada execução.
 --
--- Os esquemas de inferencias_reprocessadas, ops_saude e ops_replays são os de
--- sql/ops/ (seção 7.4 do manifesto mais as colunas status_inferencia e
--- resultado). Se sql/ops/ mudar, atualizar aqui também.
+-- As verificações seguem as regras e unidades da focos_saude
+-- (orchestration/dags/comum/regras_saude.py e docs/contracts.md): api_health
+-- em ms, silver_frescor em minutos, taxa_falha_api em fração, job_* em horas.
+-- O frescor e a taxa de falha são calculados dos próprios focos simulados,
+-- como as consultas sql/ops/consultas/06 e 07 fazem na Silver.
 --
 -- Só roda no modo teste. Sem DATASET_TESTE, o ASSERT abaixo para o script, para
--- que as tabelas reais nunca sejam substituídas.
+-- que as tabelas reais nunca sejam alteradas.
 --
--- Executar:
---   DATASET_TESTE=focos_teste DRY_RUN=1 bash sql/run_sql.sh sql/teste/02_dados_final.sql
---   DATASET_TESTE=focos_teste bash sql/run_sql.sh sql/teste/02_dados_final.sql
+-- Executar (as tabelas antes, com CREATE TABLE IF NOT EXISTS; rodar de novo
+-- não apaga nada):
+--   DATASET_TESTE=focos_teste bash sql/run_sql.sh \
+--     sql/streaming/01_silver_focos_streaming.sql sql/streaming/04_silver_colunas_inferencia.sql \
+--     sql/ops/*.sql sql/teste/02_dados_final.sql
+-- Com as tabelas já criadas, basta o último arquivo. Para ver o custo antes,
+-- DRY_RUN=1 na frente.
 -- =============================================================================
 
 DECLARE DIA_INICIO DATE DEFAULT DATE '2026-10-07';
@@ -37,6 +53,7 @@ DECLARE DIA_FIM DATE DEFAULT DATE '2026-10-08';
 DECLARE HORAS_RECENTES INT64 DEFAULT 6;       -- Janela em que os focos "chegam" no teste
 DECLARE VERSAO_MODELO STRING DEFAULT 'foco_intenso_v1';
 DECLARE CASAS_DECIMAIS INT64 DEFAULT 4;       -- Como a API arredonda a probabilidade
+DECLARE PREFIXO_SIMULADO STRING DEFAULT 'simulado__';   -- dag_run_id das linhas de operação deste script
 
 -- Frações sorteadas por foco (somam a partir de 0)
 DECLARE FRACAO_SEM_INFERENCIA FLOAT64 DEFAULT 0.02;   -- Gravados antes do Final
@@ -45,13 +62,33 @@ DECLARE FRACAO_ENTRADA_INVALIDA FLOAT64 DEFAULT 0.005;
 DECLARE FRACAO_FALHA_PICO FLOAT64 DEFAULT 0.30;       -- Falha da API durante o pico simulado
 DECLARE FRACAO_REPROCESSADA FLOAT64 DEFAULT 0.60;     -- Dos sem inferência ou com falha
 
+-- Pico de falha da API, em minutos antes da execução: os focos que chegam nele
+-- têm mais falha_api, e o api_health falha
+DECLARE PICO_INICIO_MIN INT64 DEFAULT 135;
+DECLARE PICO_FIM_MIN INT64 DEFAULT 120;
+
+-- Limiares da focos_saude (config.env)
+DECLARE SAUDE_TAXA_FALHA_MAX FLOAT64 DEFAULT 0.05;
+DECLARE SAUDE_FRESCOR_MAX_MIN FLOAT64 DEFAULT 20;
+
 DECLARE AGORA TIMESTAMP DEFAULT CURRENT_TIMESTAMP();
 DECLARE PRIMEIRA_DETECCAO TIMESTAMP;
 DECLARE ULTIMA_DETECCAO TIMESTAMP;
 DECLARE FATOR FLOAT64;   -- Quanto do intervalo real cabe em cada segundo do teste
+DECLARE INICIO_REPLAY TIMESTAMP;
 
 ASSERT '{{DATASET}}' != '{{DATASET_ORIGEM}}'
-AS 'Modo teste desligado: rode com DATASET_TESTE=focos_teste, senão as tabelas reais seriam substituídas';
+AS 'Modo teste desligado: rode com DATASET_TESTE=focos_teste, senão as tabelas reais seriam alteradas';
+
+ASSERT (
+  SELECT COUNT(*)
+  FROM `{{DATASET}}.INFORMATION_SCHEMA.COLUMNS`
+  WHERE (table_name = 'silver_focos_streaming' AND column_name = 'latencia_inferencia_ms')
+     OR (table_name = 'inferencias_reprocessadas' AND column_name = 'status_inferencia')
+     OR (table_name = 'ops_replays' AND column_name = 'resultado')
+     OR (table_name = 'ops_saude' AND column_name = 'verificado_em')
+) = 4
+AS 'Faltam tabelas no dataset de teste: rode antes sql/streaming/01 e 04 e sql/ops/*.sql (comando no cabeçalho)';
 
 -- Referências: cópias inteiras (são pequenas)
 CREATE OR REPLACE TABLE `{{DATASET}}.satelites`
@@ -72,7 +109,7 @@ SET (PRIMEIRA_DETECCAO, ULTIMA_DETECCAO) = (
 SET FATOR = HORAS_RECENTES * 3600 / TIMESTAMP_DIFF(ULTIMA_DETECCAO, PRIMEIRA_DETECCAO, SECOND);
 
 -- -----------------------------------------------------------------------------
--- Silver de streaming com as colunas da inferência
+-- Focos com a inferência simulada
 -- -----------------------------------------------------------------------------
 CREATE TEMP TABLE focos AS
 WITH base AS (
@@ -112,17 +149,20 @@ previstos AS (
     FROM base
   )) AS p
 ),
+com_pico AS (
+  SELECT
+    *,
+    chegada BETWEEN TIMESTAMP_SUB(AGORA, INTERVAL PICO_INICIO_MIN MINUTE)
+      AND TIMESTAMP_SUB(AGORA, INTERVAL PICO_FIM_MIN MINUTE) AS no_pico
+  FROM previstos
+),
 com_status AS (
   SELECT
     *,
-    -- Pico de falha da API: 15 minutos, 2 horas antes da execução
-    chegada BETWEEN TIMESTAMP_SUB(AGORA, INTERVAL 135 MINUTE) AND TIMESTAMP_SUB(AGORA, INTERVAL 120 MINUTE)
-      AS no_pico,
     CASE
       WHEN tipo_orbita IS NULL THEN 'satelite_desconhecido'
       WHEN u_status < FRACAO_SEM_INFERENCIA THEN NULL
-      WHEN chegada BETWEEN TIMESTAMP_SUB(AGORA, INTERVAL 135 MINUTE) AND TIMESTAMP_SUB(AGORA, INTERVAL 120 MINUTE)
-        AND u_status < FRACAO_SEM_INFERENCIA + FRACAO_FALHA_PICO THEN 'falha_api'
+      WHEN no_pico AND u_status < FRACAO_SEM_INFERENCIA + FRACAO_FALHA_PICO THEN 'falha_api'
       WHEN u_status < FRACAO_SEM_INFERENCIA + FRACAO_FALHA_API THEN 'falha_api'
       WHEN u_status < FRACAO_SEM_INFERENCIA + FRACAO_FALHA_API + FRACAO_ENTRADA_INVALIDA THEN 'entrada_invalida'
       ELSE 'ok'
@@ -131,12 +171,8 @@ com_status AS (
     -- chamada da API entre 80 e 400 ms (no pico, até 10 s, o timeout)
     2 + 18 * u_fila AS fila_s,
     2 * u_api AS espera_lote_s,
-    IF(
-      chegada BETWEEN TIMESTAMP_SUB(AGORA, INTERVAL 135 MINUTE) AND TIMESTAMP_SUB(AGORA, INTERVAL 120 MINUTE),
-      1000 + 9000 * u_api,
-      80 + 320 * u_api
-    ) AS latencia_ms
-  FROM previstos
+    IF(no_pico, 1000 + 9000 * u_api, 80 + 320 * u_api) AS latencia_ms
+  FROM com_pico
 )
 SELECT
   * EXCEPT (chegada),
@@ -148,49 +184,46 @@ SELECT
   ) AS inferido_em
 FROM com_status;
 
--- Colunas na ordem da Silver real, com as 6 novas no fim (ALTER TABLE ... ADD COLUMN)
-CREATE OR REPLACE TABLE `{{DATASET}}.silver_focos_streaming`
-PARTITION BY data_deteccao
-CLUSTER BY estado, satelite
-OPTIONS (
-  require_partition_filter = TRUE,
-  description = 'Teste do painel: focos reais com a inferência simulada (sql/teste/02_dados_final.sql)'
+SET INICIO_REPLAY = (SELECT MIN(publicado_em) FROM focos);
+
+-- -----------------------------------------------------------------------------
+-- Silver de streaming: troca só os dias do teste
+-- -----------------------------------------------------------------------------
+DELETE FROM `{{DATASET}}.silver_focos_streaming`
+WHERE data_deteccao BETWEEN DIA_INICIO AND DIA_FIM;
+
+INSERT INTO `{{DATASET}}.silver_focos_streaming` (
+  id, lat, lon, data_hora_gmt, satelite, municipio, estado, pais,
+  municipio_id, estado_id, pais_id,
+  numero_dias_sem_chuva, precipitacao, risco_fogo, bioma, frp,
+  data_deteccao, origem, publicado_em, ingerido_em,
+  probabilidade_intenso, previsto_intenso, versao_modelo,
+  status_inferencia, inferido_em, latencia_inferencia_ms
 )
-AS
 SELECT
   id, lat, lon, data_hora_gmt, satelite, municipio, estado, pais,
   municipio_id, estado_id, pais_id,
   numero_dias_sem_chuva, precipitacao, risco_fogo, bioma, frp,
   data_deteccao, origem, publicado_em, ingerido_em,
-  IF(status_inferencia = 'ok', prob_modelo, NULL) AS probabilidade_intenso,
-  IF(status_inferencia = 'ok', intenso_modelo, NULL) AS previsto_intenso,
-  IF(status_inferencia IN ('ok', 'satelite_desconhecido', 'entrada_invalida'), VERSAO_MODELO, NULL)
-    AS versao_modelo,
+  IF(status_inferencia = 'ok', prob_modelo, NULL),
+  IF(status_inferencia = 'ok', intenso_modelo, NULL),
+  IF(status_inferencia IN ('ok', 'satelite_desconhecido', 'entrada_invalida'), VERSAO_MODELO, NULL),
   status_inferencia,
-  IF(status_inferencia IS NULL, NULL, inferido_em) AS inferido_em,
-  IF(status_inferencia IS NULL, NULL, latencia_ms) AS latencia_inferencia_ms
+  IF(status_inferencia IS NULL, NULL, inferido_em),
+  IF(status_inferencia IS NULL, NULL, latencia_ms)
 FROM focos;
 
 -- -----------------------------------------------------------------------------
 -- Reinferência: parte dos focos sem inferência ou com falha_api, recuperada
 -- uma hora depois da chegada (nunca no futuro)
 -- -----------------------------------------------------------------------------
--- DROP antes: CREATE OR REPLACE não aceita mudar o cluster de uma tabela que já existe
-DROP TABLE IF EXISTS `{{DATASET}}.inferencias_reprocessadas`;
-CREATE TABLE `{{DATASET}}.inferencias_reprocessadas` (
-  id STRING,
-  data_deteccao DATE,
-  probabilidade_intenso FLOAT64,
-  previsto_intenso BOOL,
-  versao_modelo STRING,
-  reprocessado_em TIMESTAMP,
-  status_inferencia STRING
-)
-PARTITION BY data_deteccao
-CLUSTER BY id
-OPTIONS (description = 'Teste do painel: focos recuperados pela focos_reinferencia (simulado)');
+DELETE FROM `{{DATASET}}.inferencias_reprocessadas`
+WHERE data_deteccao BETWEEN DIA_INICIO AND DIA_FIM;
 
-INSERT INTO `{{DATASET}}.inferencias_reprocessadas`
+INSERT INTO `{{DATASET}}.inferencias_reprocessadas` (
+  id, data_deteccao, probabilidade_intenso, previsto_intenso, versao_modelo,
+  reprocessado_em, status_inferencia
+)
 SELECT
   id, data_deteccao, prob_modelo, intenso_modelo, VERSAO_MODELO,
   LEAST(TIMESTAMP_ADD(ingerido_em, INTERVAL 1 HOUR), AGORA),
@@ -200,96 +233,176 @@ WHERE (status_inferencia IS NULL OR status_inferencia = 'falha_api')
   AND MOD(ABS(FARM_FINGERPRINT(CONCAT(id, ':reproc'))), 100000) / 100000 < FRACAO_REPROCESSADA;
 
 -- -----------------------------------------------------------------------------
--- Operação: replays registrados e verificações de saúde
+-- Operação: dias publicados
 -- -----------------------------------------------------------------------------
--- DROP antes: CREATE OR REPLACE não aceita mudar o cluster de uma tabela que já existe
-DROP TABLE IF EXISTS `{{DATASET}}.ops_replays`;
-CREATE TABLE `{{DATASET}}.ops_replays` (
-  dia DATE,
-  mensagens INT64,
-  publicado_em TIMESTAMP,
-  dag_run_id STRING,
-  resultado STRING
-)
-CLUSTER BY dia
-OPTIONS (description = 'Teste do painel: dias publicados no tópico (simulado)');
+DELETE FROM `{{DATASET}}.ops_replays`
+WHERE dia BETWEEN DIA_INICIO AND DIA_FIM;
 
-INSERT INTO `{{DATASET}}.ops_replays`
+INSERT INTO `{{DATASET}}.ops_replays` (dia, mensagens, publicado_em, dag_run_id, resultado)
 SELECT
   data_deteccao,
   COUNT(*),
-  MIN(publicado_em),
-  CONCAT('manual__teste_', FORMAT_DATE('%Y%m%d', data_deteccao)),
+  MAX(publicado_em),   -- Quando a publicação terminou
+  CONCAT(PREFIXO_SIMULADO, FORMAT_DATE('%Y%m%d', data_deteccao)),
   'sucesso'
 FROM focos
 GROUP BY data_deteccao;
 
--- DROP antes: CREATE OR REPLACE não aceita mudar o cluster de uma tabela que já existe
-DROP TABLE IF EXISTS `{{DATASET}}.ops_saude`;
-CREATE TABLE `{{DATASET}}.ops_saude` (
-  verificacao STRING,
-  status STRING,
-  valor FLOAT64,
-  detalhe STRING,
-  dag_run_id STRING,
-  verificado_em TIMESTAMP
-)
-PARTITION BY DATE(verificado_em)
-CLUSTER BY verificacao
-OPTIONS (
-  require_partition_filter = TRUE,
-  description = 'Teste do painel: verificações da focos_saude (simulado)'
-);
+-- -----------------------------------------------------------------------------
+-- Operação: verificações de saúde
+-- -----------------------------------------------------------------------------
+DELETE FROM `{{DATASET}}.ops_saude`
+WHERE DATE(verificado_em) >= DATE '{{DATA_CORTE}}'
+  AND STARTS_WITH(dag_run_id, PREFIXO_SIMULADO);
 
--- A cada 15 min, as 7 verificações. Fora do normal: a API fora do ar por 30 min
--- (6 h antes), a fila acumulando (4 h antes) e a taxa de falha no pico da API
--- (2 h antes, o mesmo dos focos com falha_api acima)
-INSERT INTO `{{DATASET}}.ops_saude`
+-- A cada 15 min, as 7 verificações da focos_saude. O job do Dataflow fica
+-- ligado o dia todo, o download roda 10 min antes do replay, e o replay
+-- começa HORAS_RECENTES horas antes da execução e ainda está rodando. Fora do
+-- normal: a fila acumulando (4 h antes, alerta) e a API fora do ar no pico
+-- (api_health em falha, e a taxa_falha_api em falha enquanto o pico pesa na
+-- última hora)
+INSERT INTO `{{DATASET}}.ops_saude` (verificacao, status, valor, detalhe, dag_run_id, verificado_em)
 WITH
 horarios AS (
   SELECT
     t AS verificado_em,
     TIMESTAMP_DIFF(AGORA, t, MINUTE) AS minutos_atras,
-    CONCAT('scheduled__', FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:00+00:00', t)) AS dag_run_id
+    CONCAT(PREFIXO_SIMULADO, FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:00+00:00', t)) AS dag_run_id
   FROM UNNEST(GENERATE_TIMESTAMP_ARRAY(
     TIMESTAMP_SUB(TIMESTAMP_TRUNC(AGORA, MINUTE), INTERVAL 24 HOUR),
     TIMESTAMP_TRUNC(AGORA, MINUTE),
     INTERVAL 15 MINUTE)) AS t
 ),
-verificacoes AS (
-  SELECT v FROM UNNEST([
-    'api_health', 'dataflow_estado', 'pubsub_fila', 'silver_frescor',
-    'taxa_falha_api', 'job_download', 'job_replay']) AS v
+-- O que sql/ops/consultas/06 e 07 leriam da Silver em cada verificação
+silver AS (
+  SELECT
+    h.verificado_em,
+    MAX(IF(f.ingerido_em <= h.verificado_em, f.ingerido_em, NULL)) AS ultimo_ingerido_em,
+    COUNTIF(f.ingerido_em BETWEEN TIMESTAMP_SUB(h.verificado_em, INTERVAL 1 HOUR) AND h.verificado_em)
+      AS focos_hora,
+    COUNTIF(f.ingerido_em BETWEEN TIMESTAMP_SUB(h.verificado_em, INTERVAL 1 HOUR) AND h.verificado_em
+      AND f.status_inferencia = 'falha_api') AS falhas_hora
+  FROM horarios AS h
+  CROSS JOIN focos AS f
+  GROUP BY h.verificado_em
+),
+momento AS (
+  SELECT
+    h.*,
+    s.focos_hora,
+    s.falhas_hora,
+    s.ultimo_ingerido_em IS NOT NULL AS replay_rodando,   -- Já há foco do replay na Silver
+    h.minutos_atras BETWEEN PICO_FIM_MIN AND PICO_INICIO_MIN AS api_fora,
+    h.minutos_atras BETWEEN 225 AND 255 AS fila_atrasada,
+    ROUND(TIMESTAMP_DIFF(h.verificado_em, s.ultimo_ingerido_em, SECOND) / 60, 1) AS minutos_frescor,
+    ROUND(SAFE_DIVIDE(s.falhas_hora, s.focos_hora), 4) AS taxa,
+    -- Mensagens na fila e idade da mais antiga, sorteadas pelo horário
+    MOD(h.minutos_atras, 11) * 40 AS fila,
+    2 + MOD(h.minutos_atras, 19) AS idade_fila_s,
+    -- Último sucesso de cada job: o download de hoje ou o de ontem; o replay de ontem
+    IF(
+      h.verificado_em >= TIMESTAMP_SUB(INICIO_REPLAY, INTERVAL 10 MINUTE),
+      TIMESTAMP_SUB(INICIO_REPLAY, INTERVAL 10 MINUTE),
+      TIMESTAMP_SUB(INICIO_REPLAY, INTERVAL 24 * 60 + 10 MINUTE)
+    ) AS sucesso_download,
+    TIMESTAMP_SUB(INICIO_REPLAY, INTERVAL 24 HOUR) AS sucesso_replay
+  FROM horarios AS h
+  JOIN silver AS s USING (verificado_em)
+),
+linhas AS (
+  SELECT
+    'api_health' AS verificacao,
+    IF(api_fora, 'falha', 'ok') AS status,
+    IF(api_fora, 30000 + MOD(minutos_atras, 7) * 3, 140 + MOD(minutos_atras, 7) * 10) AS valor,
+    IF(api_fora, 'sem resposta', CONCAT('HTTP 200 {"status":"ok","versao_modelo":"', VERSAO_MODELO, '"}'))
+      AS detalhe,
+    dag_run_id, verificado_em
+  FROM momento
+  UNION ALL
+  SELECT 'dataflow_estado', 'ok', 1, 'job ativo: JOB_STATE_RUNNING', dag_run_id, verificado_em
+  FROM momento
+  UNION ALL
+  SELECT
+    'pubsub_fila',
+    IF(replay_rodando AND fila_atrasada, 'alerta', 'ok'),
+    CASE WHEN NOT replay_rodando THEN 0 WHEN fila_atrasada THEN 25000 ELSE fila END,
+    CASE
+      WHEN NOT replay_rodando THEN 'fila vazia'
+      WHEN fila_atrasada THEN '25000 mensagens; a mais antiga espera há 1260 s'
+      WHEN fila = 0 THEN 'fila vazia'
+      ELSE FORMAT('%d mensagens em processamento (%d s)', fila, idade_fila_s)
+    END,
+    dag_run_id, verificado_em
+  FROM momento
+  UNION ALL
+  SELECT
+    'silver_frescor',
+    IF(replay_rodando AND minutos_frescor > SAUDE_FRESCOR_MAX_MIN, 'falha', 'ok'),
+    minutos_frescor,
+    IF(
+      replay_rodando,
+      FORMAT('último foco gravado há %d min', CAST(ROUND(minutos_frescor) AS INT64)),
+      'nenhum dia publicado nas últimas 24 h'
+    ),
+    dag_run_id, verificado_em
+  FROM momento
+  UNION ALL
+  SELECT
+    'taxa_falha_api',
+    IF(taxa > SAUDE_TAXA_FALHA_MAX, 'falha', 'ok'),
+    IFNULL(taxa, 0),
+    IF(
+      focos_hora = 0,
+      'nenhum foco gravado na última hora',
+      FORMAT('%d de %d focos com falha_api na última hora (%.1f%%)', falhas_hora, focos_hora, 100 * taxa)
+    ),
+    dag_run_id, verificado_em
+  FROM momento
+  UNION ALL
+  SELECT
+    'job_download', 'ok',
+    ROUND(TIMESTAMP_DIFF(verificado_em, sucesso_download, MINUTE) / 60, 1),
+    'a última execução terminou com sucesso',
+    dag_run_id, verificado_em
+  FROM momento
+  UNION ALL
+  SELECT
+    'job_replay', 'ok',
+    ROUND(TIMESTAMP_DIFF(verificado_em, sucesso_replay, MINUTE) / 60, 1),
+    IF(replay_rodando, 'executando agora', 'a última execução terminou com sucesso'),
+    dag_run_id, verificado_em
+  FROM momento
+)
+SELECT * FROM linhas;
+
+-- Conciliação com o arquivo mensal (focos_reprocessamento_batch), no formato de
+-- sql/ops/consultas/01. O "oficial" é inventado: 1% a mais de focos que o
+-- streaming gravou, para a cobertura ficar perto de 99%
+INSERT INTO `{{DATASET}}.ops_saude` (verificacao, status, valor, detalhe, dag_run_id, verificado_em)
+WITH por_dia AS (
+  SELECT
+    data_deteccao AS dia,
+    COUNT(*) + DIV(COUNT(*), 100) AS oficial,
+    COUNT(*) AS streaming
+  FROM focos
+  GROUP BY dia
 )
 SELECT
-  v AS verificacao,
+  'conciliacao_streaming',
   CASE
-    WHEN v = 'api_health' AND minutos_atras BETWEEN 345 AND 375 THEN 'falha'
-    WHEN v = 'pubsub_fila' AND minutos_atras BETWEEN 225 AND 255 THEN 'alerta'
-    WHEN v = 'taxa_falha_api' AND minutos_atras BETWEEN 120 AND 135 THEN 'falha'
-    ELSE 'ok'
-  END AS status,
-  CASE v
-    WHEN 'api_health' THEN IF(minutos_atras BETWEEN 345 AND 375, 30000, 140 + MOD(minutos_atras, 7) * 10)
-    WHEN 'dataflow_estado' THEN 1   -- 1 = job ativo (sql/ops, docs/contracts.md)
-    WHEN 'pubsub_fila' THEN IF(minutos_atras BETWEEN 225 AND 255, 25000, MOD(minutos_atras, 11) * 40)
-    WHEN 'silver_frescor' THEN 30 + MOD(minutos_atras, 5) * 20
-    WHEN 'taxa_falha_api' THEN IF(minutos_atras BETWEEN 120 AND 135, 0.30, 0.02)
-    ELSE NULL
-  END AS valor,
-  CASE v
-    WHEN 'api_health' THEN IF(minutos_atras BETWEEN 345 AND 375, 'Timeout de 30 s no /health', 'Tempo de resposta do /health em ms')
-    WHEN 'dataflow_estado' THEN 'Job focos-streaming ativo'
-    WHEN 'pubsub_fila' THEN 'Mensagens não confirmadas na assinatura'
-    WHEN 'silver_frescor' THEN 'Segundos desde o último foco na Silver'
-    WHEN 'taxa_falha_api' THEN 'Fração de focos com falha_api na última hora'
-    WHEN 'job_download' THEN 'Última execução: SUCCEEDED'
-    WHEN 'job_replay' THEN 'Última execução: SUCCEEDED'
-  END AS detalhe,
-  dag_run_id,
-  verificado_em
-FROM horarios
-CROSS JOIN verificacoes;
+    WHEN MIN(streaming / oficial) >= 0.95 THEN 'ok'
+    WHEN MIN(streaming / oficial) >= 0.80 THEN 'alerta'
+    ELSE 'falha'
+  END,
+  ROUND(AVG(streaming / oficial), 4),
+  TO_JSON_STRING(STRUCT(
+    DATE_TRUNC(DIA_INICIO, MONTH) AS mes,
+    COUNT(*) AS dias_publicados,
+    ARRAY_AGG(STRUCT(dia, oficial, streaming, ROUND(streaming / oficial, 4) AS cobertura) ORDER BY dia) AS dias
+  )),
+  CONCAT(PREFIXO_SIMULADO, 'conciliacao_', FORMAT_DATE('%Y%m', DIA_INICIO)),
+  TIMESTAMP_SUB(AGORA, INTERVAL 5 MINUTE)
+FROM por_dia;
 
 -- Resultado, para conferir
 SELECT

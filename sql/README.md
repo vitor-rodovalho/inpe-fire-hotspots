@@ -77,17 +77,23 @@ EXISTS`, então nunca perdem o que o Dataflow gravou.
 ordem acima roda sobre ela. O passo a passo, com os comandos e o que conferir em cada etapa, está
 em [docs/passo_a_passo_batch.md](../docs/passo_a_passo_batch.md).
 
-Para as views do Trabalho Final e o painel, `sql/teste/02_dados_final.sql` monta
-no `focos_teste` o que ainda vem do Dataflow com inferência e das DAGs: dois
-dias reais da Silver de streaming com as colunas da inferência (probabilidade
-do `ML.PREDICT` do modelo real, arredondada como a API faz), focos com
-`falha_api`, sem inferência e recuperados pela reinferência, e 24 h de
-`ops_saude` com uma queda da API. Os horários são deslocados para as últimas
-6 horas, para o mapa ter o que mostrar; rodar de novo renova os dados (menos
-de US$ 0,001).
+Para as views do Trabalho Final e o painel, `sql/teste/02_dados_final.sql`
+preenche no `focos_teste` o que viria do Dataflow com inferência e das DAGs:
+dois dias reais da Silver de streaming (07 e 08/10) com as colunas da
+inferência (probabilidade do `ML.PREDICT` do modelo real, arredondada como a
+API faz), focos com `falha_api`, sem inferência e recuperados pela
+reinferência, e 24 h de `ops_saude` com uma queda da API, nas unidades da
+`focos_saude`. As tabelas são as de `sql/streaming/` e `sql/ops/`, criadas
+antes; o script só troca os próprios dias e as linhas de `ops_saude` com
+`dag_run_id` `simulado__...`, sem apagar o que o job de teste da Frente A e as
+DAGs com `teste = true` gravam no mesmo dataset. Os horários são deslocados
+para as últimas 6 horas, para o mapa ter o que mostrar; rodar de novo renova os
+dados (menos de US$ 0,002).
 
 ```bash
-DATASET_TESTE=focos_teste bash sql/run_sql.sh sql/teste/02_dados_final.sql
+DATASET_TESTE=focos_teste bash sql/run_sql.sh \
+  sql/streaming/01_silver_focos_streaming.sql sql/streaming/04_silver_colunas_inferencia.sql \
+  sql/ops/*.sql sql/teste/02_dados_final.sql
 DATASET_TESTE=focos_teste bash sql/run_sql.sh sql/gold/0[2-8]_vw_*.sql
 DATASET_TESTE=focos_teste bash frontend/run_local.sh
 ```

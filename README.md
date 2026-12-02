@@ -14,7 +14,7 @@ vigia o ecossistema**, e **um painel em Streamlit mostra tudo ao vivo**.
 |---|---|
 | API do modelo | `https://api-foco-intenso-21360820866.us-central1.run.app` ([documentação](https://api-foco-intenso-21360820866.us-central1.run.app/docs)) |
 | Painel | `https://app-focos-painel-21360820866.us-central1.run.app` (publicado por `frontend/deploy.sh`) |
-| Airflow | Só por túnel SSH: `gcloud compute ssh vm-airflow-focos --zone us-central1-a -- -L 8080:localhost:8080` e `http://localhost:8080` |
+| Airflow | Só por túnel SSH: `bash orchestration/infra/tunel.sh` e `http://localhost:8080` |
 | Projeto GCP | `inpe-fire-hotspots`, região `us-central1`, dataset `focos` |
 
 ## Arquitetura
@@ -159,7 +159,7 @@ Cada script `.sh` pode rodar de novo sem efeito colateral.
 | 3 | Bronze, Silver, Gold, modelo e views | `bash sql/run_sql.sh ...` na ordem de [sql/README.md](sql/README.md) | [model/README.md](model/README.md) |
 | 4 | API com o modelo | `bash api/subir_api.sh` | [api/README.md](api/README.md) |
 | 5 | Dataflow com o passo `Inferir` | Flex Template em `pipeline/` | [pipeline/README.md](pipeline/README.md) |
-| 6 | Airflow e as DAGs | VM e Docker Compose em `orchestration/` | `orchestration/README.md` |
+| 6 | Airflow e as DAGs | `bash orchestration/infra/vm.sh ligar` (VM com Docker Compose) | [orchestration/README.md](orchestration/README.md) |
 | 7 | Painel | `bash frontend/deploy.sh` | [frontend/README.md](frontend/README.md) |
 
 Na operação do dia a dia, o Airflow faz o resto: `focos_ligar_ambiente` sobe o
@@ -169,8 +169,9 @@ Dataflow e aquece a API, `focos_ingestao_diaria` traz e publica um dia, e
 **Sem nuvem:** o download, o replay e o pipeline rodam na máquina, gravando em
 `dados/` ([ingestion/README.md](ingestion/README.md#teste-sem-nuvem)).
 **Com dados de teste:** `DATASET_TESTE=focos_teste` manda o SQL para outro
-dataset, e `sql/teste/02_dados_final.sql` monta lá focos com previsão e
-verificações de saúde para testar as views e o painel sem o pipeline.
+dataset, e `sql/teste/02_dados_final.sql` preenche lá focos com previsão e
+verificações de saúde para testar as views e o painel sem o pipeline
+([sql/README.md](sql/README.md#teste-com-carga-menor)).
 
 ```bash
 curl -X POST https://api-foco-intenso-21360820866.us-central1.run.app/predict \
@@ -210,7 +211,7 @@ docs/                      Contratos, evidências de cada peça, métricas e rot
 | Peça | Custo aproximado | Como desligar |
 |---|---|---|
 | Dataflow (1 worker `n1-standard-2`) | US$ 0,20 a 0,30 por hora ligado | DAG `focos_desligar_ambiente` (ou `bash pipeline/drain.sh`) |
-| VM do Airflow (`e2-standard-2`) | Uns US$ 1,60 por dia ligada | `gcloud compute instances stop vm-airflow-focos --zone us-central1-a` |
+| VM do Airflow (`e2-standard-2`) | Uns US$ 1,60 por dia ligada | `bash orchestration/infra/vm.sh parar` |
 | Cloud Run (API, Jobs, painel) | Centavos, por uso; 0 instâncias mínimas fora da apresentação | DAG `focos_desligar_ambiente` volta a API para 0 |
 | BigQuery | Por bytes lidos; filtro de partição em toda tabela e cache no painel | `DRY_RUN=1` antes de consulta grande |
 | Cloud Storage | Alguns GB de CSV | Apagar `raw/` depois da entrega |

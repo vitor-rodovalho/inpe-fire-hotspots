@@ -5,30 +5,17 @@ Lê a vw_saude_atual (último status de cada verificação) e a vw_saude_histori
 """
 
 import altair as alt
+import pandas as pd
 import streamlit as st
 
-from painel import config, consultas, cores, ui
+from painel import config, consultas, cores, ui, verificacoes
 
 # =============================================================================
 # Constantes
 # =============================================================================
-NOMES_VERIFICACOES = {
-    "api_health": "API (/health)",
-    "dataflow_estado": "Job do Dataflow",
-    "pubsub_fila": "Fila do Pub/Sub",
-    "silver_frescor": "Frescor da Silver",
-    "taxa_falha_api": "Taxa de falha da API",
-    "job_download": "Job de download",
-    "job_replay": "Job de replay",
-    "conciliacao_streaming": "Conciliação com o mensal",
-}
 ICONES_STATUS = {"ok": ":material/check_circle:", "alerta": ":material/warning:", "falha": ":material/error:"}
 CARTOES_POR_LINHA = 4
 # =============================================================================
-
-
-def nome(verificacao: str) -> str:
-    return NOMES_VERIFICACOES.get(verificacao, verificacao)
 
 
 def cartoes(atual) -> None:
@@ -38,11 +25,13 @@ def cartoes(atual) -> None:
             with coluna.container(border=True):
                 icone = ICONES_STATUS.get(v["status"], ":material/help:")
                 cor = cores.cor_status(v["status"])
-                st.markdown(f"**{nome(v['verificacao'])}**")
+                st.markdown(f"**{verificacoes.nome(v['verificacao'])}**")
                 st.markdown(f'{icone} <span style="color:{cor};font-weight:600">{v["status"]}</span>',
                             unsafe_allow_html=True)
-                st.caption(f"{v['detalhe'] or ''}" + ("" if v["valor"] is None or v["valor"] != v["valor"]
-                                                     else f" ({v['valor']:g})"))
+                medida = verificacoes.valor_legivel(v["verificacao"], v["valor"])
+                if medida:
+                    st.markdown(medida)
+                st.caption(verificacoes.detalhe_legivel(v["verificacao"], v["detalhe"]))
                 atraso = f"há {int(v['minutos_desde'])} min"
                 if v["atrasada"]:
                     st.caption(f":orange[:material/schedule: {atraso}: a DAG parou de rodar?]")
@@ -50,14 +39,34 @@ def cartoes(atual) -> None:
                     st.caption(atraso)
 
 
+def conciliacao(atual) -> None:
+    """Os dias da última conciliacao_streaming (focos no arquivo mensal e no streaming)."""
+    linha = atual[atual["verificacao"] == "conciliacao_streaming"]
+    dias = verificacoes.dias_conciliacao(linha["detalhe"].iloc[0]) if len(linha) else []
+    if not dias:
+        return
+    with st.expander(f"Conciliação com o arquivo mensal: {len(dias)} dia(s)"):
+        tabela = pd.DataFrame(dias).rename(columns={
+            "dia": "Dia", "oficial": "Focos no arquivo mensal", "streaming": "Focos no streaming",
+            "cobertura": "Cobertura",
+        })
+        st.dataframe(
+            tabela, hide_index=True,
+            column_config={"Cobertura": st.column_config.NumberColumn(format="percent")},
+        )
+
+
 def linha_do_tempo(historico) -> alt.Chart:
-    dados = historico.assign(verificacao=historico["verificacao"].map(nome))
+    dados = historico.assign(
+        medida=[verificacoes.valor_legivel(c, v) or "" for c, v in zip(historico["verificacao"], historico["valor"])],
+        verificacao=historico["verificacao"].map(verificacoes.nome),
+    )
     escala = alt.Scale(domain=list(cores.COR_STATUS), range=list(cores.COR_STATUS.values()))
     return alt.Chart(dados).mark_square(size=60).encode(
         x=alt.X("verificado_em:T", title="Verificação (UTC)"),
         y=alt.Y("verificacao:N", title=None),
         color=alt.Color("status:N", scale=escala, title=None, legend=alt.Legend(orient="top")),
-        tooltip=[alt.Tooltip("verificado_em:T", format="%d/%m %H:%M"), "verificacao", "status", "valor", "detalhe"],
+        tooltip=[alt.Tooltip("verificado_em:T", format="%d/%m %H:%M"), "verificacao", "status", "medida", "detalhe"],
     )
 
 
@@ -82,6 +91,7 @@ def saude() -> None:
             else:
                 st.success("Todas as verificações sem falha.", icon=":material/check_circle:")
             cartoes(atual)
+            conciliacao(atual)
 
     st.subheader("Últimas 24 horas")
     historico = ui.carregar(consultas.carregar_saude_historico)
