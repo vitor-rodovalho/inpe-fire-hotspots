@@ -5,8 +5,10 @@
 --   1. Contagem por mês: Bronze contra Silver histórica. A diferença é o que
 --      01_silver_focos_historico.sql descartou (esperado: zero ou quase).
 --   2. Ids distintos contra o total de focos da Silver histórica.
---   3. Esquema: quantas colunas das duas Silvers coincidem em nome, tipo e
---      posição, que é o que a vw_focos_unificada pressupõe.
+--   3. Esquema: quantas colunas da Silver histórica aparecem na de streaming
+--      com o mesmo nome, tipo e posição, que é o que a vw_focos_unificada
+--      pressupõe. A de streaming tem ainda, no fim, as colunas da inferência
+--      (sql/streaming/04), que a view não lê e por isso não entram na conta.
 --
 -- Executar: bash sql/run_sql.sh sql/silver/03_check_silver.sql
 -- =============================================================================
@@ -59,11 +61,10 @@ UNION ALL
 
 SELECT
   3,
-  'colunas iguais às da silver_focos_streaming',
-  (SELECT COUNT(*) FROM streaming),
+  'colunas da silver_focos_historico presentes na silver_focos_streaming',
+  (SELECT COUNT(*) FROM historico),
   COUNT(*),
-  IF(COUNT(*) = (SELECT COUNT(*) FROM streaming) AND COUNT(*) = (SELECT COUNT(*) FROM historico),
-     'ok', 'diferente')
+  IF(COUNT(*) = (SELECT COUNT(*) FROM historico), 'ok', 'diferente')
 FROM historico AS h
 JOIN streaming AS s USING (ordinal_position)
 WHERE h.column_name = s.column_name
