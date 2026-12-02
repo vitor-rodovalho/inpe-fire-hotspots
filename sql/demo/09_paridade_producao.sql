@@ -4,7 +4,7 @@
 -- No Trabalho 2 a paridade foi conferida em 50 focos fixos (model/paridade.jsonl).
 -- Aqui ela é medida nos focos que passaram de verdade pelo streaming: uma
 -- amostra de 1 em cada UM_EM_CADA focos com status 'ok' do dia DIA (padrão: o
--- último dia publicado, segundo ops_replays). A API arredonda na 4ª casa, então
+-- último dia publicado com sucesso, segundo ops_replays). A API arredonda na 4ª casa, então
 -- a diferença máxima esperada é de 0,00005, e nenhuma classe deve discordar.
 --
 -- As variáveis do ML.PREDICT são as da Gold de treino (sql/gold/01): hora e mês
@@ -14,7 +14,9 @@
 -- Custo: ML.PREDICT de um dia da Silver (alguns MB; rodar antes com DRY_RUN=1).
 -- Executar: bash sql/run_sql.sh sql/demo/09_paridade_producao.sql
 
-DECLARE DIA DATE DEFAULT (SELECT MAX(dia) FROM `{{DATASET}}.ops_replays`);
+DECLARE DIA DATE DEFAULT (
+  SELECT MAX(dia) FROM `{{DATASET}}.ops_replays` WHERE IFNULL(resultado, 'sucesso') = 'sucesso'
+);
 DECLARE UM_EM_CADA INT64 DEFAULT 10;
 DECLARE LIMIAR_DIFERENCA FLOAT64 DEFAULT 0.0001;   -- Acima disto, o foco conta como divergente
 
