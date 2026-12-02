@@ -33,7 +33,11 @@ recentes AS (
   FROM `{{DATASET}}.silver_focos_streaming`
   WHERE data_deteccao >= DATE '{{DATA_CORTE}}'
     AND ingerido_em >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 24 HOUR)   -- HORAS_JANELA
-  QUALIFY ROW_NUMBER() OVER (PARTITION BY data_deteccao, id ORDER BY ingerido_em) = 1
+  -- Como na vw_previsoes: entre gravações repetidas, a que tem previsão
+  QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY data_deteccao, id
+    ORDER BY probabilidade_intenso IS NULL, ingerido_em
+  ) = 1
 ),
 reprocessadas AS (
   SELECT id, data_deteccao, probabilidade_intenso, previsto_intenso

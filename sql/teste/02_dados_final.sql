@@ -20,9 +20,9 @@
 -- novo renova os dados. Os sorteios usam o id do foco (FARM_FINGERPRINT), então
 -- os mesmos focos recebem o mesmo status a cada execução.
 --
--- Os esquemas de inferencias_reprocessadas, ops_saude e ops_replays seguem a
--- seção 7.4 do manifesto. Quando a Frente C publicar sql/ops/, conferir se
--- os tipos batem (em especial ops_saude.valor, que aqui é FLOAT64).
+-- Os esquemas de inferencias_reprocessadas, ops_saude e ops_replays são os de
+-- sql/ops/ (seção 7.4 do manifesto mais as colunas status_inferencia e
+-- resultado). Se sql/ops/ mudar, atualizar aqui também.
 --
 -- Só roda no modo teste. Sem DATASET_TESTE, o ASSERT abaixo para o script, para
 -- que as tabelas reais nunca sejam substituídas.
@@ -77,7 +77,12 @@ SET FATOR = HORAS_RECENTES * 3600 / TIMESTAMP_DIFF(ULTIMA_DETECCAO, PRIMEIRA_DET
 CREATE TEMP TABLE focos AS
 WITH base AS (
   SELECT
-    f.* EXCEPT (publicado_em, ingerido_em),
+    -- A inferência é simulada abaixo: as colunas que o Dataflow grava na Silver real ficam de fora
+    f.* EXCEPT (
+      publicado_em, ingerido_em,
+      probabilidade_intenso, previsto_intenso, versao_modelo,
+      status_inferencia, inferido_em, latencia_inferencia_ms
+    ),
     s.tipo_orbita,
     -- Sorteios estáveis por foco, entre 0 e 1
     MOD(ABS(FARM_FINGERPRINT(CONCAT(f.id, ':status'))), 100000) / 100000 AS u_status,
@@ -170,21 +175,26 @@ FROM focos;
 -- Reinferência: parte dos focos sem inferência ou com falha_api, recuperada
 -- uma hora depois da chegada (nunca no futuro)
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE TABLE `{{DATASET}}.inferencias_reprocessadas` (
+-- DROP antes: CREATE OR REPLACE não aceita mudar o cluster de uma tabela que já existe
+DROP TABLE IF EXISTS `{{DATASET}}.inferencias_reprocessadas`;
+CREATE TABLE `{{DATASET}}.inferencias_reprocessadas` (
   id STRING,
   data_deteccao DATE,
   probabilidade_intenso FLOAT64,
   previsto_intenso BOOL,
   versao_modelo STRING,
-  reprocessado_em TIMESTAMP
+  reprocessado_em TIMESTAMP,
+  status_inferencia STRING
 )
 PARTITION BY data_deteccao
+CLUSTER BY id
 OPTIONS (description = 'Teste do painel: focos recuperados pela focos_reinferencia (simulado)');
 
 INSERT INTO `{{DATASET}}.inferencias_reprocessadas`
 SELECT
   id, data_deteccao, prob_modelo, intenso_modelo, VERSAO_MODELO,
-  LEAST(TIMESTAMP_ADD(ingerido_em, INTERVAL 1 HOUR), AGORA)
+  LEAST(TIMESTAMP_ADD(ingerido_em, INTERVAL 1 HOUR), AGORA),
+  'ok'
 FROM focos
 WHERE (status_inferencia IS NULL OR status_inferencia = 'falha_api')
   AND MOD(ABS(FARM_FINGERPRINT(CONCAT(id, ':reproc'))), 100000) / 100000 < FRACAO_REPROCESSADA;
@@ -192,12 +202,16 @@ WHERE (status_inferencia IS NULL OR status_inferencia = 'falha_api')
 -- -----------------------------------------------------------------------------
 -- Operação: replays registrados e verificações de saúde
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE TABLE `{{DATASET}}.ops_replays` (
+-- DROP antes: CREATE OR REPLACE não aceita mudar o cluster de uma tabela que já existe
+DROP TABLE IF EXISTS `{{DATASET}}.ops_replays`;
+CREATE TABLE `{{DATASET}}.ops_replays` (
   dia DATE,
   mensagens INT64,
   publicado_em TIMESTAMP,
-  dag_run_id STRING
+  dag_run_id STRING,
+  resultado STRING
 )
+CLUSTER BY dia
 OPTIONS (description = 'Teste do painel: dias publicados no tópico (simulado)');
 
 INSERT INTO `{{DATASET}}.ops_replays`
@@ -205,11 +219,14 @@ SELECT
   data_deteccao,
   COUNT(*),
   MIN(publicado_em),
-  CONCAT('manual__teste_', FORMAT_DATE('%Y%m%d', data_deteccao))
+  CONCAT('manual__teste_', FORMAT_DATE('%Y%m%d', data_deteccao)),
+  'sucesso'
 FROM focos
 GROUP BY data_deteccao;
 
-CREATE OR REPLACE TABLE `{{DATASET}}.ops_saude` (
+-- DROP antes: CREATE OR REPLACE não aceita mudar o cluster de uma tabela que já existe
+DROP TABLE IF EXISTS `{{DATASET}}.ops_saude`;
+CREATE TABLE `{{DATASET}}.ops_saude` (
   verificacao STRING,
   status STRING,
   valor FLOAT64,
@@ -218,7 +235,11 @@ CREATE OR REPLACE TABLE `{{DATASET}}.ops_saude` (
   verificado_em TIMESTAMP
 )
 PARTITION BY DATE(verificado_em)
-OPTIONS (description = 'Teste do painel: verificações da focos_saude (simulado)');
+CLUSTER BY verificacao
+OPTIONS (
+  require_partition_filter = TRUE,
+  description = 'Teste do painel: verificações da focos_saude (simulado)'
+);
 
 -- A cada 15 min, as 7 verificações. Fora do normal: a API fora do ar por 30 min
 -- (6 h antes), a fila acumulando (4 h antes) e a taxa de falha no pico da API
@@ -250,7 +271,7 @@ SELECT
   END AS status,
   CASE v
     WHEN 'api_health' THEN IF(minutos_atras BETWEEN 345 AND 375, 30000, 140 + MOD(minutos_atras, 7) * 10)
-    WHEN 'dataflow_estado' THEN NULL
+    WHEN 'dataflow_estado' THEN 1   -- 1 = job ativo (sql/ops, docs/contracts.md)
     WHEN 'pubsub_fila' THEN IF(minutos_atras BETWEEN 225 AND 255, 25000, MOD(minutos_atras, 11) * 40)
     WHEN 'silver_frescor' THEN 30 + MOD(minutos_atras, 5) * 20
     WHEN 'taxa_falha_api' THEN IF(minutos_atras BETWEEN 120 AND 135, 0.30, 0.02)
@@ -258,7 +279,7 @@ SELECT
   END AS valor,
   CASE v
     WHEN 'api_health' THEN IF(minutos_atras BETWEEN 345 AND 375, 'Timeout de 30 s no /health', 'Tempo de resposta do /health em ms')
-    WHEN 'dataflow_estado' THEN 'JOB_STATE_RUNNING'
+    WHEN 'dataflow_estado' THEN 'Job focos-streaming ativo'
     WHEN 'pubsub_fila' THEN 'Mensagens não confirmadas na assinatura'
     WHEN 'silver_frescor' THEN 'Segundos desde o último foco na Silver'
     WHEN 'taxa_falha_api' THEN 'Fração de focos com falha_api na última hora'

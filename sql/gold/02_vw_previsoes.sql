@@ -22,9 +22,11 @@
 --
 -- Lê a Silver de streaming direto, e não a vw_focos_unificada, porque a
 -- unificada mantém o esquema do Trabalho 2, sem as colunas da inferência. A
--- deduplicação é a mesma da unificada (vale o primeiro foco gravado), com
--- data_deteccao no PARTITION BY para que um filtro de data feito sobre esta
--- view chegue às partições da Silver.
+-- deduplicação segue a da unificada, com uma diferença: se o Pub/Sub repetiu o
+-- foco e só uma das gravações tem previsão, vale ela (a mesma preferência da
+-- DAG focos_reinferencia); entre iguais, vale o primeiro gravado. data_deteccao
+-- fica no PARTITION BY para que um filtro de data feito sobre esta view chegue
+-- às partições da Silver.
 --
 -- O rótulo real usa o mesmo limiar do treino (frp > limiar da órbita), e as
 -- colunas do Trabalho 2 continuam com os mesmos nomes e na mesma ordem: quem
@@ -45,7 +47,10 @@ silver AS (
   SELECT *
   FROM `{{DATASET}}.silver_focos_streaming`
   WHERE data_deteccao >= DATE '{{DATA_CORTE}}'
-  QUALIFY ROW_NUMBER() OVER (PARTITION BY data_deteccao, id ORDER BY ingerido_em) = 1
+  QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY data_deteccao, id
+    ORDER BY probabilidade_intenso IS NULL, ingerido_em
+  ) = 1
 ),
 -- A reinferência grava com MERGE por id, mas a última gravação vale se houver mais de uma
 reprocessadas AS (
