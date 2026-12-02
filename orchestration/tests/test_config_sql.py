@@ -1,6 +1,8 @@
 """config.py e sql.py: leitura do config.env e troca dos marcadores como o run_sql.sh."""
 
 import datetime as dt
+import json
+import re
 from pathlib import Path
 
 import pytest
@@ -61,23 +63,33 @@ def test_nomes_derivados():
     assert config.dataset(teste=True) == "focos_teste"
 
 
-def test_corpo_do_flex_template_usa_os_valores_do_deploy():
-    corpo = config.corpo_flex_template(api_url="https://api.exemplo")["launchParameter"]
+URL_API_EXEMPLO = "https://api-foco-intenso-21360820866.us-central1.run.app"
+
+
+def test_corpo_do_flex_template_usa_os_valores_do_template_run():
+    corpo = config.corpo_flex_template(api_url=URL_API_EXEMPLO)["launchParameter"]
     assert corpo["jobName"] == "focos-streaming"
     assert corpo["parameters"]["assinatura"] == "focos-replay-dataflow"
-    assert corpo["parameters"]["api-url"] == "https://api.exemplo"
-    assert corpo["parameters"]["api-segredo"] == "api-foco-intenso-token"  # O nome do segredo, nunca o token
+    assert corpo["parameters"]["api_url"] == URL_API_EXEMPLO
+    assert corpo["parameters"]["api_segredo"] == "api-foco-intenso-token"  # O nome do segredo, nunca o token
+    assert "referencias" not in corpo["parameters"]  # Não é parâmetro do template
     assert corpo["environment"]["serviceAccountEmail"].startswith("sa-dataflow-focos@")
     assert corpo["environment"]["enableStreamingEngine"] is True
 
 
-def test_parametros_do_template_sao_argumentos_do_pipeline():
-    """Cada parâmetro mandado ao Flex Template precisa existir no pipeline/main.py da Frente A."""
-    main = (RAIZ / "pipeline" / "main.py").read_text(encoding="utf-8")
-    if '"--api-url"' not in main:
-        pytest.skip("pipeline/main.py ainda sem o passo Inferir (branch da Frente A não integrado)")
-    for nome in config.corpo_flex_template(api_url="x")["launchParameter"]["parameters"]:
-        assert f'"--{nome}"' in main, f"--{nome} não é argumento do pipeline/main.py"
+def test_parametros_do_template_conferem_com_o_metadata_da_frente_a():
+    """O Dataflow recusa o pedido se um parâmetro não estiver no pipeline/metadata.json
+    ou não casar com a regex dele; e falta de obrigatório também é recusa."""
+    metadata = json.loads((RAIZ / "pipeline" / "metadata.json").read_text(encoding="utf-8"))
+    declarados = {p["name"]: p for p in metadata["parameters"]}
+    enviados = config.corpo_flex_template(api_url=URL_API_EXEMPLO)["launchParameter"]["parameters"]
+
+    for nome, valor in enviados.items():
+        assert nome in declarados, f"{nome} não está no pipeline/metadata.json"
+        for regex in declarados[nome].get("regexes", []):
+            assert re.fullmatch(regex, str(valor)), f"{nome}={valor} não casa com {regex}"
+    obrigatorios = {nome for nome, p in declarados.items() if not p.get("isOptional")}
+    assert obrigatorios <= set(enviados), f"faltam parâmetros obrigatórios: {obrigatorios - set(enviados)}"
 
 
 def test_marcadores_trocados_como_no_run_sql():

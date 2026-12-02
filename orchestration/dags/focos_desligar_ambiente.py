@@ -4,10 +4,13 @@
 Rodar no fim de todo teste, ensaio e da apresentação: nada desliga sozinho e
 o orçamento só avisa por e-mail.
 
-- **`drenar`**: drena o job `focos-streaming` (para de ler o Pub/Sub,
-  termina o que estava em andamento, inclusive as janelas abertas, e desliga
-  os workers). Sem job ativo, não faz nada.
-- **`esperar_drenado`**: espera não haver mais job ativo.
+- **`drenar`**: drena os jobs ativos cujo nome começa com `focos-streaming`
+  (para de ler o Pub/Sub, termina o que estava em andamento, inclusive as
+  janelas abertas, e desliga os workers). O operador busca pelo prefixo, então
+  drena também o job de teste da Frente A (`focos-streaming-teste`, de
+  `pipeline/template_run.sh --teste`): desligar o ambiente desliga tudo que
+  cobra. Sem job ativo, não faz nada.
+- **`esperar_drenado`**: espera não haver mais nenhum desses jobs ativo.
 - **`api_min_0`**: API sem instância sempre ligada
   (`api/instancias_minimas.sh 0`, da Frente B).
 
@@ -49,14 +52,14 @@ with DAG(
         task_id="drenar",
         project_id=config.valor("PROJECT_ID"),
         location=config.valor("REGIAO"),
-        job_name_prefix=config.valor("DATAFLOW_JOB"),
+        job_name_prefix=config.valor("DATAFLOW_JOB"),  # Prefixo: inclui focos-streaming-teste
         drain_pipeline=True,
     )
 
     @task.sensor(poke_interval=30, timeout=ESPERA_DRENO.total_seconds(), mode="reschedule")
     def esperar_drenado() -> PokeReturnValue:
-        estado = gcp.estado_dataflow()
-        print(f"Estado do job: {estado or 'nenhum job ativo'}")
-        return PokeReturnValue(is_done=estado is None, xcom_value=estado)
+        ativos = gcp.jobs_ativos()
+        print(f"Jobs ativos: {ativos or 'nenhum'}")
+        return PokeReturnValue(is_done=not ativos, xcom_value=ativos)
 
     drenar >> esperar_drenado()

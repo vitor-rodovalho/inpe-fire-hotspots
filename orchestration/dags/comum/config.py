@@ -122,12 +122,14 @@ def objeto_manifesto() -> str:
 
 
 def corpo_flex_template(api_url: str) -> dict:
-    """Pedido de lançamento do Flex Template, com os mesmos valores do pipeline/deploy.sh.
+    """Pedido de lançamento do Flex Template, o mesmo do pipeline/template_run.sh.
 
-    Os parâmetros têm os nomes dos argumentos de pipeline/main.py. O contrato
-    está em docs/contracts.md (seção Operação). Argumento novo do pipeline
-    entra aqui e no config.env. O token da API nunca vai como parâmetro: o
-    worker lê o segredo SEGREDO_API_TOKEN com a própria conta.
+    Os parâmetros têm os nomes de pipeline/metadata.json (com "_"): o Dataflow
+    confere o pedido contra esse arquivo e recusa nome desconhecido. Por isso
+    "referencias" não vai (no Dataflow, as referências vêm sempre do
+    BigQuery). O contrato está em docs/contracts.md (seção Flex Template).
+    O token da API nunca vai como parâmetro: o worker lê o segredo
+    SEGREDO_API_TOKEN com a própria conta.
     """
     bucket = valor("BUCKET")
     return {
@@ -138,13 +140,12 @@ def corpo_flex_template(api_url: str) -> dict:
                 "projeto": valor("PROJECT_ID"),
                 "dataset": valor("DATASET"),
                 "assinatura": valor("ASSINATURA"),
-                "referencias": "bigquery",
-                "api-url": api_url,
-                "api-segredo": valor("SEGREDO_API_TOKEN"),
-                "api-tamanho-lote": valor("API_TAMANHO_LOTE"),
-                "api-espera-lote-s": valor("API_ESPERA_LOTE_S"),
-                "api-timeout-s": valor("API_TIMEOUT_S"),
-                "api-tentativas": valor("API_TENTATIVAS"),
+                "api_url": api_url,
+                "api_segredo": valor("SEGREDO_API_TOKEN"),
+                "api_tamanho_lote": valor("API_TAMANHO_LOTE"),
+                "api_espera_lote_s": valor("API_ESPERA_LOTE_S"),
+                "api_timeout_s": valor("API_TIMEOUT_S"),
+                "api_tentativas": valor("API_TENTATIVAS"),
             },
             "environment": {
                 "serviceAccountEmail": email_conta("SA_DATAFLOW"),

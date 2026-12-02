@@ -235,20 +235,21 @@ que consulta e grava `ops_replays`.
 
 ### Como a `focos_ligar_ambiente` sobe o Dataflow
 
-Se o arquivo `DATAFLOW_TEMPLATE` existe, sobe pelo Flex Template; se não,
-roda `pipeline/deploy.sh` (o corte previsto no plano) e passa a usar o template
-sozinha quando ele for publicado. No template, ela manda:
+Se o arquivo `DATAFLOW_TEMPLATE` existe (publicado por
+`pipeline/template_build.sh`), sobe pelo Flex Template; se não, roda
+`pipeline/deploy.sh` e passa a usar o template sozinha quando ele for
+publicado. No template, ela faz o mesmo pedido do `pipeline/template_run.sh`
+(sem `--teste`), montado em `orchestration/dags/comum/config.py`:
 
 - `jobName`: `DATAFLOW_JOB`;
-- `parameters`, com os nomes dos argumentos de `pipeline/main.py`: `projeto`,
-  `dataset`, `assinatura`, `referencias=bigquery`, `api-url` (a URL fixa do
-  Cloud Run, a mesma de `url_api` em `infra/common.sh`), `api-segredo`,
-  `api-tamanho-lote`, `api-espera-lote-s`, `api-timeout-s` e `api-tentativas`
-  (do `config.env`). Argumento novo do pipeline entra aqui e no `config.env`;
-- `environment`: os mesmos valores de `pipeline/deploy.sh`
-  (`serviceAccountEmail` = `SA_DATAFLOW`, `machineType`, `numWorkers` = 1,
-  `maxWorkers` = `DATAFLOW_MAX_WORKERS`, `diskSizeGb`, `tempLocation`,
-  `stagingLocation` e `enableStreamingEngine`).
+- `parameters`: os da tabela da seção [Flex Template](#flex-template-pipeline),
+  com `api_url` = a URL fixa do Cloud Run e os demais do `config.env`.
+  `orchestration/tests/test_config_sql.py` confere cada nome e valor contra o
+  `pipeline/metadata.json`: parâmetro novo no template entra também no `config.py`;
+- `environment`: o mesmo ambiente da seção Flex Template.
+
+A `focos_desligar_ambiente` drena pelo prefixo `DATAFLOW_JOB`, então desliga
+também o job de teste `focos-streaming-teste`.
 
 
 ## Views do painel e dos slides (criadas em `sql/gold/`)

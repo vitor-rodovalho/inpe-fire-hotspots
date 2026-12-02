@@ -31,20 +31,31 @@ EXECUCOES_LIDAS = 20  # Basta a página mais recente para achar o último sucess
 # --- Dataflow -------------------------------------------------------------------
 
 
-def estado_dataflow() -> str | None:
-    """Estado do job ativo chamado DATAFLOW_JOB (ex.: JOB_STATE_RUNNING), ou None se não há."""
+def jobs_ativos(prefixo: str | None = None) -> dict[str, str]:
+    """{nome: estado} dos jobs ativos cujo nome começa com o prefixo (padrão: DATAFLOW_JOB).
+
+    O prefixo pega também o job de teste da Frente A (focos-streaming-teste,
+    de pipeline/template_run.sh --teste), como o DataflowStopJobOperator.
+    """
     from google.cloud import dataflow_v1beta3
 
+    prefixo = prefixo or config.valor("DATAFLOW_JOB")
     cliente = dataflow_v1beta3.JobsV1Beta3Client()
     pedido = dataflow_v1beta3.ListJobsRequest(
         project_id=config.valor("PROJECT_ID"),
         location=config.valor("REGIAO"),
         filter=dataflow_v1beta3.ListJobsRequest.Filter.ACTIVE,
     )
-    for job in cliente.list_jobs(request=pedido):
-        if job.name == config.valor("DATAFLOW_JOB"):
-            return dataflow_v1beta3.JobState(job.current_state).name
-    return None
+    return {
+        job.name: dataflow_v1beta3.JobState(job.current_state).name
+        for job in cliente.list_jobs(request=pedido)
+        if job.name.startswith(prefixo)
+    }
+
+
+def estado_dataflow() -> str | None:
+    """Estado do job ativo chamado exatamente DATAFLOW_JOB (ex.: JOB_STATE_RUNNING), ou None se não há."""
+    return jobs_ativos().get(config.valor("DATAFLOW_JOB"))
 
 
 def dataflow_rodando() -> bool:

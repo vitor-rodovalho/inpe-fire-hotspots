@@ -7,11 +7,13 @@ Rodar uma hora antes de uma demo ou de um ensaio. Duas pontas em paralelo:
   o `/health`. Reaproveita o `api/instancias_minimas.sh` da Frente B.
 - **Dataflow**: `escolher_modo` decide como subir o job `focos-streaming`:
   - já tem um job ativo: não faz nada (`ja_rodando`);
-  - o Flex Template da Frente A existe em `DATAFLOW_TEMPLATE`:
-    `montar_pedido_template` (com a URL da API) e `subir_por_template`;
+  - o Flex Template da Frente A existe em `DATAFLOW_TEMPLATE` (publicado por
+    `pipeline/template_build.sh`): `montar_pedido_template` (com a URL da API)
+    e `subir_por_template`. O pedido é o mesmo do `pipeline/template_run.sh`,
+    com os nomes de parâmetro do `pipeline/metadata.json`;
   - senão: `subir_por_script`, que roda o `pipeline/deploy.sh` da Frente A
-    (corte previsto no plano). Quando o template for publicado, a DAG passa
-    a usá-lo sozinha, sem mudar nada aqui.
+    (o mesmo pipeline, sem o template). Quando o template for publicado, a
+    DAG passa a usá-lo sozinha, sem mudar nada aqui.
 
   Depois, `esperar_rodando` espera o estado `JOB_STATE_RUNNING`.
 

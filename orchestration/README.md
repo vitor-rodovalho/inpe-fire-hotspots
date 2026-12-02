@@ -25,7 +25,7 @@ e-mail) e **liga e desliga** o ambiente para controlar o custo.
 | `focos_reinferencia` | Todo dia às 11h UTC | Focos da Silver sem previsão vão para o `/predict/lote` em lotes; o resultado entra em `inferencias_reprocessadas` por `MERGE` |
 | `focos_saude` | A cada 15 min | 7 verificações gravadas em `ops_saude`; e-mail quando uma passa a falhar ou volta ao normal |
 | `focos_ligar_ambiente` | Manual | Sobe o Dataflow (Flex Template ou `pipeline/deploy.sh`) e põe a API com 1 instância |
-| `focos_desligar_ambiente` | Manual | Drena o Dataflow e volta a API para 0 instâncias |
+| `focos_desligar_ambiente` | Manual | Drena o Dataflow (inclusive o job de teste `focos-streaming-teste`) e volta a API para 0 instâncias |
 
 A documentação de cada uma (o porquê de cada tarefa) está no `doc_md`, que
 aparece na interface do Airflow e no topo de cada arquivo.
@@ -74,9 +74,11 @@ flowchart LR
   passagem, `CREATE TABLE IF NOT EXISTS`. A exceção consciente é a
   publicação no Pub/Sub, que **não tem nova tentativa** e é protegida pela
   `ops_replays` (a deduplicação do Dataflow só lembra 10 minutos).
-- **Degrada sem quebrar** enquanto as outras frentes não entregam: sem as
-  colunas de inferência na Silver, a `taxa_falha_api` fica `ok` com o motivo e
-  a reinferência trata todo foco como "sem previsão". Sem o Flex Template, a
+- **Degrada sem quebrar** se uma peça das outras frentes ainda não estiver na
+  nuvem: sem as colunas de inferência na Silver
+  (`sql/streaming/04_silver_colunas_inferencia.sql`), a `taxa_falha_api` fica
+  `ok` com o motivo e a reinferência trata todo foco como "sem previsão". Sem
+  o Flex Template publicado (`pipeline/template_build.sh`), a
   `focos_ligar_ambiente` usa o `pipeline/deploy.sh`.
 - **Padrões em todas** (`dags/comum/padroes.py`, conferidos por
   `tests/test_dags.py`): `doc_md`, tentativas com espera exponencial,
@@ -104,6 +106,13 @@ ninguém recebe um e-mail a cada 15 minutos. Para a demo, dispare a
 ## Como subir (uma vez)
 
 Rode da raiz do repositório, no Cloud Shell ou numa máquina com `gcloud`.
+
+Antes, das outras frentes: a API e os dois Jobs no ar (Frente B:
+`api/deploy.sh` e `infra/11_cloud_run_jobs.sh`), as colunas de inferência na
+Silver (Frente A: `sql/streaming/04_silver_colunas_inferencia.sql`) e, de
+preferência, o Flex Template publicado (Frente A: `pipeline/template_build.sh`).
+Nenhum deles impede o Airflow de subir; sem eles, as DAGs que dependem deles
+falham ou degradam como descrito acima.
 
 | # | Quem | Comando | Para quê |
 |---|---|---|---|
