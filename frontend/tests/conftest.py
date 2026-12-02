@@ -78,15 +78,26 @@ def desempenho() -> pd.DataFrame:
 
 @pytest.fixture
 def saude_atual() -> pd.DataFrame:
+    # Valores e detalhes no formato da focos_saude (orchestration/dags/comum/regras_saude.py)
+    conciliacao = (
+        '{"mes":"2026-10-01","dias_publicados":2,"dias":['
+        '{"dia":"2026-10-07","oficial":61000,"streaming":60400,"cobertura":0.9902},'
+        '{"dia":"2026-10-08","oficial":59000,"streaming":58550,"cobertura":0.9924}]}'
+    )
     return pd.DataFrame({
-        "verificacao": ["api_health", "pubsub_fila", "taxa_falha_api"],
-        "status": ["ok", "alerta", "falha"],
-        "valor": [140.0, 25000.0, None],
-        "detalhe": ["Tempo do /health em ms", "Mensagens na fila", None],
-        "dag_run_id": ["scheduled__x"] * 3,
-        "verificado_em": [AGORA] * 3,
-        "minutos_desde": [5, 5, 45],
-        "atrasada": [False, False, True],
+        "verificacao": ["api_health", "pubsub_fila", "taxa_falha_api", "conciliacao_streaming"],
+        "status": ["ok", "alerta", "falha", "ok"],
+        "valor": [140.0, 25000.0, None, 0.9913],
+        "detalhe": [
+            'HTTP 200 {"status":"ok","versao_modelo":"foco_intenso_v1"}',
+            "25000 mensagens; a mais antiga espera há 1260 s",
+            None,
+            conciliacao,
+        ],
+        "dag_run_id": ["scheduled__x"] * 4,
+        "verificado_em": [AGORA] * 4,
+        "minutos_desde": [5, 5, 45, 600],
+        "atrasada": [False, False, True, False],
     })
 
 
