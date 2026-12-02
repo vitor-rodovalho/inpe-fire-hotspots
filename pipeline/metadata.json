@@ -26,7 +26,7 @@
       "label": "Assinatura do Pub/Sub",
       "helpText": "Nome curto da assinatura. Padrao: focos-replay-dataflow. Para teste: focos-replay-teste-dataflow",
       "isOptional": true,
-      "regexes": ["^[A-Za-z][A-Za-z0-9._~%+-]{2,254}$"]
+      "regexes": ["^[A-Za-z][A-Za-z0-9._~%+-]{2,}$"]
     },
     {
       "name": "api_segredo",
