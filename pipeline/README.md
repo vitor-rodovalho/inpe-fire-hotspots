@@ -176,7 +176,7 @@ parâmetros, sem ter o código nem o Python na máquina.
 |---|---|
 | `Dockerfile` | Imagem oficial do Beam 2.77.0 com Python 3.12, o lançador do Google e o pacote `focos_stream` |
 | `metadata.json` | Parâmetros aceitos pelo template, com validação |
-| `template_build.sh` | Constrói a imagem no Cloud Build e grava o template em `DATAFLOW_TEMPLATE` |
+| `template_build.sh` | Constrói a imagem com o Docker do Cloud Shell, envia ao Artifact Registry e grava o template em `DATAFLOW_TEMPLATE` |
 | `template_run.sh` | Inicia o job pelo template; `--teste` usa o tópico e o dataset de teste |
 
 ```bash
