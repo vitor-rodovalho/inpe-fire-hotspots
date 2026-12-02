@@ -10,14 +10,17 @@
 #     de teste (replay);
 #   - acesso de leitura ao token da API (segredo SEGREDO_API_TOKEN) para a API
 #     (--set-secrets), o Dataflow, o Airflow, o painel e os e-mails de
-#     EMAILS_EQUIPE (o papel de Editor não lê valores de segredos).
+#     EMAILS_EQUIPE (o papel de Editor não lê valores de segredos);
+#   - SA_DATAFLOW: leitura das imagens do ARTIFACT_REPO, de onde o Flex Template
+#     do streaming baixa a imagem do lançador e dos workers.
 #
 # As contas do Airflow (Frente C) e do painel (Frente D) são criadas pelos
 # scripts daquelas frentes. Se ainda não existirem, são puladas com aviso; rode
 # este script de novo quando elas forem criadas. Rodar de novo não duplica
 # nada.
 #
-# Pré-requisitos: 04_bucket.sh, 07_pubsub.sh e 10_segredo_token.sh.
+# Pré-requisitos: 04_bucket.sh, 07_pubsub.sh, 09_artifact_registry.sh e
+# 10_segredo_token.sh.
 #
 # Uso (dono do projeto): bash infra/12_permissoes_final.sh
 source "$(dirname "$0")/common.sh"
@@ -25,6 +28,7 @@ source "$(dirname "$0")/common.sh"
 PAPEL_JOBS_BUCKET=roles/storage.objectAdmin       # download_inpe.py cria e substitui arquivos e o manifesto
 PAPEL_JOBS_TOPICO=roles/pubsub.publisher          # replay_pubsub.py
 PAPEL_LER_SEGREDO=roles/secretmanager.secretAccessor
+PAPEL_DATAFLOW_IMAGENS=roles/artifactregistry.reader  # Flex Template (pipeline/template_build.sh)
 CONTAS_QUE_LEEM_O_TOKEN=("${SA_API_EMAIL}" "${SA_DATAFLOW_EMAIL}" "${SA_AIRFLOW_EMAIL}" "${SA_PAINEL_EMAIL}")
 
 conta_existe() { gcloud iam service-accounts describe "$1" >/dev/null 2>&1; }
@@ -73,5 +77,11 @@ if [[ -n "${EMAILS_EQUIPE:-}" ]]; then
 else
   echo "  EMAILS_EQUIPE vazio em config.local.env: nenhum colega recebeu leitura do token."
 fi
+
+log "Leitura das imagens do Flex Template (${ARTIFACT_REPO})"
+gcloud artifacts repositories add-iam-policy-binding "${ARTIFACT_REPO}" \
+  --location="${REGIAO}" \
+  --member="serviceAccount:${SA_DATAFLOW_EMAIL}" --role="${PAPEL_DATAFLOW_IMAGENS}" >/dev/null
+echo "  ${PAPEL_DATAFLOW_IMAGENS} em ${ARTIFACT_REPO} -> ${SA_DATAFLOW_EMAIL}"
 
 log "Pronto. Agora quem tem Editor já pode rodar: bash api/deploy.sh e bash infra/11_cloud_run_jobs.sh"

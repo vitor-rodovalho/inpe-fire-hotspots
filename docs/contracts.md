@@ -21,14 +21,17 @@ quem consome. Os valores concretos ficam em `config.env`.
 | Cloud Run Job de download | `job-download-inpe` | `JOB_DOWNLOAD` |
 | Cloud Run Job de replay | `job-replay-focos` | `JOB_REPLAY` |
 | Conta de serviço dos Jobs | `sa-jobs-focos` | `SA_JOBS` |
-| Tópico de teste do replay (nenhum Dataflow lê) | `focos-replay-teste` | `TOPICO_TESTE` |
-| Assinatura do tópico de teste | `focos-replay-teste-leitura` | `ASSINATURA_TESTE` |
+| Tópico de teste do replay (o Dataflow de produção não lê) | `focos-replay-teste` | `TOPICO_TESTE` |
+| Assinatura do tópico de teste (nenhum Dataflow lê) | `focos-replay-teste-leitura` | `ASSINATURA_TESTE` |
+| Assinatura do job de teste do Dataflow (criada por `pipeline/template_run.sh --teste`) | `focos-replay-teste-dataflow` | - |
+| Job de teste do Dataflow (`pipeline/template_run.sh --teste`) | `focos-streaming-teste` | `DATAFLOW_JOB` + `-teste` |
 | Painel (Streamlit no Cloud Run) | `app-focos-painel` | `CLOUD_RUN_PAINEL` |
 | Conta de serviço do painel | `sa-painel-focos` | `SA_PAINEL` |
 | VM do Airflow | `vm-airflow-focos` (`e2-standard-2`, `us-central1-a`) | `VM_AIRFLOW` |
 | Conta de serviço do Airflow | `sa-airflow-focos` | `SA_AIRFLOW` |
 | Flex Template do Dataflow | `gs://<BUCKET>/dataflow/templates/focos-streaming.json` | `DATAFLOW_TEMPLATE` |
 | Dataset de testes (modo teste do `run_sql.sh`) | `focos_teste` | `DATASET_TESTE` na linha de comando |
+| Imagem do Flex Template (no `ARTIFACT_REPO`) | `focos-streaming` | `DATAFLOW_IMAGEM` |
 
 Pastas do bucket: `raw/mensal/`, `raw/diario/`, `raw/manifesto/`,
 `dataflow/tmp/`, `dataflow/staging/`, `modelos/foco_intenso/`.
@@ -106,9 +109,100 @@ sempre que chegam focos atrasados dela, e mais uma vez ao drenar o job. Para
 ler, fique com a linha de `calculado_em` mais recente de cada janela e estado:
 `QUALIFY ROW_NUMBER() OVER (PARTITION BY inicio_janela, estado ORDER BY calculado_em DESC) = 1`.
 
-O esquema da `silver_focos_streaming` é idêntico ao da `silver_focos_historico`:
-as 16 colunas do INPE tipadas, mais `data_deteccao`, `origem`,
-`publicado_em` e `ingerido_em`.
+A `silver_focos_streaming` começa com as mesmas colunas da
+`silver_focos_historico`, na mesma ordem: as 16 colunas do INPE tipadas, mais
+`data_deteccao`, `origem`, `publicado_em` e `ingerido_em`. No fim, ela tem as 6
+colunas da inferência (seção seguinte). A `vw_focos_unificada` lê só as
+colunas comuns às duas Silvers.
+
+
+## Inferência no streaming (Trabalho Final)
+
+O Dataflow chama `POST /predict/lote` num ramo próprio depois do
+`Deduplicar`, em lotes de até `API_TAMANHO_LOTE` focos ou `API_ESPERA_LOTE_S`
+segundos, e grava a previsão junto do foco na `silver_focos_streaming`. O ramo
+das janelas de 1 h sai antes do lote e continua como no Trabalho 2: a
+`gold_agregados_janela` não muda.
+
+Colunas acrescentadas à `silver_focos_streaming` (`sql/streaming/04_silver_colunas_inferencia.sql`):
+
+| Coluna | Tipo | Conteúdo |
+|---|---|---|
+| `probabilidade_intenso` | FLOAT64 | Da API; nulo se `status_inferencia` não for `ok` |
+| `previsto_intenso` | BOOL | Da API (limiar 0,5) |
+| `versao_modelo` | STRING | Da API |
+| `status_inferencia` | STRING | `ok`, `satelite_desconhecido`, `entrada_invalida` ou `falha_api` |
+| `inferido_em` | TIMESTAMP | Quando a resposta da API chegou no Dataflow |
+| `latencia_inferencia_ms` | FLOAT64 | Duração da chamada do lote que levou este foco |
+
+`status_inferencia` nulo quer dizer "ainda sem inferência" (focos gravados no
+Trabalho 2). Com `falha_api`, o foco entra na Silver com a previsão nula e
+nunca é descartado. A `silver_focos_historico` e a `vw_focos_unificada` não
+ganham essas colunas: a previsão é só do streaming.
+
+### Flex Template (`pipeline/`)
+
+`pipeline/template_build.sh` publica o template em `DATAFLOW_TEMPLATE`, com a
+imagem `DATAFLOW_IMAGEM` no `ARTIFACT_REPO`. Os parâmetros são os de
+`pipeline/metadata.json`, com `_` no nome: o Dataflow confere o pedido contra
+esse arquivo, então quem inicia o job usa exatamente estes nomes.
+
+| Parâmetro | Obrigatório | Padrão |
+|---|---|---|
+| `projeto` | Sim | - |
+| `api_url` | Sim | - (a URL do Cloud Run, a mesma de `url_api` em `infra/common.sh`) |
+| `dataset` | Não | `focos` (`DATASET`) |
+| `assinatura` | Não | `focos-replay-dataflow` (`ASSINATURA`) |
+| `api_segredo` | Não | `api-foco-intenso-token` (`SEGREDO_API_TOKEN`). É o nome do segredo, nunca o token |
+| `api_tamanho_lote` | Não | `200` (`API_TAMANHO_LOTE`), no máximo 500 |
+| `api_espera_lote_s` | Não | `2` (`API_ESPERA_LOTE_S`) |
+| `api_timeout_s` | Não | `10` (`API_TIMEOUT_S`) |
+| `api_tentativas` | Não | `3` (`API_TENTATIVAS`) |
+
+No Dataflow, as tabelas `satelites` e `limiar_frp` vêm sempre do BigQuery, por
+isso `referencias` não é parâmetro do template.
+
+Ambiente do job: `serviceAccountEmail` = `SA_DATAFLOW`, `machineType` =
+`DATAFLOW_MAQUINA`, `numWorkers` = 1, `maxWorkers` = `DATAFLOW_MAX_WORKERS`,
+`diskSizeGb` = `DATAFLOW_DISCO_GB`, `enableStreamingEngine` = true, e
+`tempLocation` e `stagingLocation` no bucket. O pedido completo está em
+`pipeline/template_run.sh`.
+
+Com `--teste`, o `template_run.sh` sobe o job `focos-streaming-teste`, que lê o
+tópico de teste pela assinatura `focos-replay-teste-dataflow` e grava no
+`focos_teste`. Serve para testar com a API real sem gastar um dia do tópico de
+produção. O `pipeline/deploy.sh` sobe o mesmo pipeline sem o template, como
+atalho para quem está mexendo no código.
+
+
+## Operação (criadas em `sql/ops/`, gravadas pelo Airflow)
+
+| Tabela | Partição | Uma linha por | Quem grava |
+|---|---|---|---|
+| `inferencias_reprocessadas (id, data_deteccao, probabilidade_intenso, previsto_intenso, versao_modelo, reprocessado_em)` | `data_deteccao` | Foco recuperado | DAG `focos_reinferencia`, com `MERGE` por `id` |
+| `ops_saude (verificacao, status, valor, detalhe, dag_run_id, verificado_em)` | `DATE(verificado_em)` | Verificação feita | DAGs `focos_saude` e `focos_reprocessamento_batch` |
+| `ops_replays (dia, mensagens, publicado_em, dag_run_id)` | - | Dia publicado no tópico de produção | DAG `focos_ingestao_diaria` |
+
+A reinferência grava numa tabela separada, e não na Silver, porque o BigQuery
+recusa DML em linhas que ainda estão no buffer de streaming.
+`ops_saude.status` é `ok`, `alerta` ou `falha`; `verificacao` é `api_health`,
+`dataflow_estado`, `pubsub_fila`, `silver_frescor`, `taxa_falha_api`,
+`job_download`, `job_replay` ou `conciliacao_streaming`.
+
+
+## Views do painel e dos slides (criadas em `sql/gold/`)
+
+O painel (`frontend/`) lê só estas views.
+
+| View | Uma linha por | Para quê |
+|---|---|---|
+| `vw_previsoes` | Foco de streaming com previsão | Previsão do Dataflow ou, na falta dela, da reinferência (`fonte_previsao`). `uso = 'avaliacao'` (com FRP e `real_intenso`) ou `'estimativa'` (sem FRP); nunca somar as duas. Foco sem previsão fica fora |
+| `vw_monitoramento` | Hora de ingestão | Acurácia, precisão e recall da previsão da API nos focos com FRP |
+| `vw_previsoes_janela` | Janela de 1 h da detecção e estado | Gold com a previsão: focos, previstos intensos, probabilidade média e intensos reais (só com FRP) |
+| `vw_painel_focos_recentes` | Foco que chegou nas últimas 24 h | Mapa; inclui os sem previsão (`fonte_previsao = 'sem_previsao'`) |
+| `vw_desempenho_inferencia` | Minuto de `inferido_em` | Latência ponta a ponta (`publicado_em` até `inferido_em`) e da API, p50 e p95, e taxa de `falha_api` |
+| `vw_saude_atual` | Verificação | Última linha de cada `verificacao` em `ops_saude`, com `atrasada` |
+| `vw_saude_historico` | Linha de `ops_saude` | Últimas 24 h, para a linha do tempo do painel |
 
 
 ## Inferência no streaming (Trabalho Final)
