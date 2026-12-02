@@ -2,10 +2,13 @@
 
 Base para o PDF da entrega e para os 3 primeiros minutos da apresentação
 (4 slides). O roteiro da demo está em [checklist_apresentacao.md](checklist_apresentacao.md).
-O PDF da entrega (capa com o link do GitHub, os 4 slides e onde está cada
-parte) é [entrega/trabalho_final_pdm.pdf](entrega/trabalho_final_pdm.pdf),
-gerado de [entrega/apresentacao.html](entrega/apresentacao.html) pelo comando
-que está no início do HTML.
+Os slides da apresentação são uma versão condensada deste conteúdo, na
+identidade visual do Trabalho 2, porque o foco é a demo: capa, arquitetura,
+decisões, números e o roteiro da demo, em
+[entrega/apresentacao.html](entrega/apresentacao.html) (abre no navegador, com
+as setas trocando de slide). O PDF da entrega,
+[entrega/trabalho_final_pdm.pdf](entrega/trabalho_final_pdm.pdf), sai desse HTML
+pelo comando que está no início dele.
 Os números vêm das evidências de cada frente (`docs/*_evidence.md`); os do
 replay de um dia inteiro em produção entram depois da demo.
 
@@ -54,12 +57,13 @@ O diagrama do [README](../README.md#arquitetura). Em uma frase por peça:
 | Chamada do Dataflow à API, p50 e p95 (os dois em `us-central1`) | 42 ms e 521 ms | `docs/streaming_evidence.md` |
 | Da publicação no Pub/Sub até a previsão na Silver, p50 e p95 | 13,8 s e 20,8 s (Trabalho 2, sem a API e com fila: mediana de 824 s) | `docs/streaming_evidence.md` |
 | API medida de fora, por proxy no Brasil (mediana) | 311 ms com lotes de 50; 447 ms com lotes de 200 | `docs/api_evidence.md` |
-| Paridade API x `ML.PREDICT` | Nos dados de teste: diferença máxima de 0,00005 em 6.278 focos, nenhuma classe diferente | `sql/demo/09_paridade_producao.sql` |
+| Paridade API x `ML.PREDICT` | 50 de 50 previsões iguais até a 4ª casa (maior diferença: 0,00005) | `docs/api_evidence.md` |
 | Airflow numa VM | US$ 1,60 por dia ligada, contra US$ 10 a 15 do Cloud Composer | `orchestration/README.md` |
 
 Os números do streaming são do teste de 1000 focos de 15/10 no modo teste do
 Flex Template (job `focos-streaming-teste`, 1 worker). No replay de um dia
-inteiro em produção, `sql/demo/10_desempenho_inferencia.sql` mede a latência,
+inteiro em produção, `sql/demo/09_paridade_producao.sql` mede a paridade nos
+focos do streaming e `sql/demo/10_desempenho_inferencia.sql` mede a latência,
 a vazão de 1 worker e os focos com `falha_api` recuperados pela reinferência,
 e a página **Modelo em produção** do painel compara precisão e recall com os
 do mês de teste (0,183 e 0,649).
