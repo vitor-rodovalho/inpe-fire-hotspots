@@ -27,6 +27,7 @@ quem consome. Os valores concretos ficam em `config.env`.
 | Conta de serviço do painel | `sa-painel-focos` | `SA_PAINEL` |
 | VM do Airflow | `vm-airflow-focos` (`e2-standard-2`, `us-central1-a`) | `VM_AIRFLOW` |
 | Conta de serviço do Airflow | `sa-airflow-focos` | `SA_AIRFLOW` |
+| Segredos do alerta por e-mail (Secret Manager) | `alerta-smtp`, `alerta-destinatarios` | `SEGREDO_ALERTA_SMTP`, `SEGREDO_ALERTA_DESTINATARIOS` |
 | Flex Template do Dataflow | `gs://<BUCKET>/dataflow/templates/focos-streaming.json` | `DATAFLOW_TEMPLATE` |
 | Dataset de testes (modo teste do `run_sql.sh`) | `focos_teste` | `DATASET_TESTE` na linha de comando |
 
@@ -140,15 +141,75 @@ ganham essas colunas: a previsão é só do streaming.
 
 | Tabela | Partição | Uma linha por | Quem grava |
 |---|---|---|---|
-| `inferencias_reprocessadas (id, data_deteccao, probabilidade_intenso, previsto_intenso, versao_modelo, reprocessado_em)` | `data_deteccao` | Foco recuperado | DAG `focos_reinferencia`, com `MERGE` por `id` |
-| `ops_saude (verificacao, status, valor, detalhe, dag_run_id, verificado_em)` | `DATE(verificado_em)` | Verificação feita | DAGs `focos_saude` e `focos_reprocessamento_batch` |
-| `ops_replays (dia, mensagens, publicado_em, dag_run_id)` | - | Dia publicado no tópico de produção | DAG `focos_ingestao_diaria` |
+| `inferencias_reprocessadas (id, data_deteccao, probabilidade_intenso, previsto_intenso, versao_modelo, reprocessado_em, status_inferencia)` | `data_deteccao` | Foco recuperado | DAG `focos_reinferencia`, com `MERGE` por `id` |
+| `ops_saude (verificacao, status, valor, detalhe, dag_run_id, verificado_em)` | `DATE(verificado_em)` (filtro obrigatório) | Verificação feita | DAGs `focos_saude` e `focos_reprocessamento_batch` |
+| `ops_replays (dia, mensagens, publicado_em, dag_run_id, resultado)` | - | Dia publicado no tópico de produção | DAG `focos_ingestao_diaria` |
 
 A reinferência grava numa tabela separada, e não na Silver, porque o BigQuery
 recusa DML em linhas que ainda estão no buffer de streaming.
 `ops_saude.status` é `ok`, `alerta` ou `falha`; `verificacao` é `api_health`,
 `dataflow_estado`, `pubsub_fila`, `silver_frescor`, `taxa_falha_api`,
 `job_download`, `job_replay` ou `conciliacao_streaming`.
+
+Acréscimos ao manifesto (colunas no fim da tabela, que quem não usa pode
+ignorar; `sql/ops/02` e `03` as acrescentam também a uma tabela que já exista
+com o esquema do manifesto, como a do `sql/teste/02_dados_final.sql`):
+
+- `inferencias_reprocessadas.status_inferencia`: o status que a API devolveu
+  ao item (`ok`, `satelite_desconhecido` ou `entrada_invalida`). Os que não são
+  `ok` ficam gravados com a previsão nula, para não serem reenviados todo dia.
+  Quem lê a previsão usa só as linhas com probabilidade (a `vw_previsoes` já faz isso).
+- `ops_replays.resultado`: `sucesso` ou `falha`. Um replay que caiu no meio
+  também é registrado e nunca é repetido sozinho. Os dias que os replays do
+  Trabalho 2 já tinham publicado entram com `dag_run_id = 'carga_inicial'`
+  (`sql/ops/02`): sem isso, a DAG publicaria esses dias de novo.
+
+As consultas que só as DAGs usam ficam em `sql/ops/consultas/`, para
+`bash sql/run_sql.sh sql/ops/*.sql` criar só as três tabelas.
+
+### Verificações gravadas em `ops_saude`
+
+| `verificacao` | `valor` | Regra do `status` |
+|---|---|---|
+| `api_health` | Milissegundos do `GET /health` (timeout de 30 s) | HTTP 200 = `ok`; senão `falha` |
+| `dataflow_estado` | 1 = job `focos-streaming` ativo, 0 = não | Sempre `ok` (desligar é uma escolha); quem acusa problema é a fila |
+| `pubsub_fila` | Mensagens não entregues na assinatura `focos-replay-dataflow` | Vazia = `ok`; com mensagens e job desligado = `falha`; job rodando e mensagem mais antiga acima de `SAUDE_FILA_IDADE_MAX_S` = `alerta` |
+| `silver_frescor` | Minutos desde o último foco gravado, nos dias publicados nas últimas 24 h | Sem replay recente ou job desligado = `ok`; acima de `SAUDE_FRESCOR_MAX_MIN` = `falha` |
+| `taxa_falha_api` | Fração de `falha_api` na última hora | Acima de `SAUDE_TAXA_FALHA_MAX` = `falha`; sem as colunas de inferência = `ok` com o motivo no detalhe |
+| `job_download` | Horas desde o último download com sucesso | Última execução falhou = `falha`; acima de `SAUDE_DOWNLOAD_MAX_H` = `alerta` |
+| `job_replay` | Horas desde a última execução com sucesso | Última execução falhou = `falha` |
+| `conciliacao_streaming` | Cobertura média (focos na Silver / no arquivo mensal) dos dias publicados | Pior dia: 95% ou mais = `ok`, 80% a 95% = `alerta`, abaixo = `falha` |
+
+O e-mail de alerta sai só quando o status de uma verificação muda: passa a
+`falha` (`[focos][FALHA]`) ou sai de `falha` (`[focos][OK]`).
+
+### Argumentos que as DAGs mandam aos Cloud Run Jobs
+
+| DAG | Job | Argumentos |
+|---|---|---|
+| `focos_ingestao_diaria` | `job-download-inpe` | `--tipo diario --inicio <dia - INGESTAO_DIAS_DOWNLOAD + 1> --fim <dia>` |
+| `focos_ingestao_diaria` | `job-replay-focos` | `--inicio <dia> --fator <INGESTAO_FATOR_REPLAY>`, e `--topico focos-replay-teste` no modo teste |
+| `focos_reprocessamento_batch` | `job-download-inpe` | `--tipo mensal --inicio <AAAA-MM>` |
+
+Ninguém publica no tópico de produção à mão: só a `focos_ingestao_diaria`,
+que consulta e grava `ops_replays`.
+
+### Como a `focos_ligar_ambiente` sobe o Dataflow
+
+Se o arquivo `DATAFLOW_TEMPLATE` existe, sobe pelo Flex Template; se não,
+roda `pipeline/deploy.sh` (o corte previsto no plano) e passa a usar o template
+sozinha quando ele for publicado. No template, ela manda:
+
+- `jobName`: `DATAFLOW_JOB`;
+- `parameters`, com os nomes dos argumentos de `pipeline/main.py`: `projeto`,
+  `dataset`, `assinatura`, `referencias=bigquery`, `api-url` (a URL fixa do
+  Cloud Run, a mesma de `url_api` em `infra/common.sh`), `api-segredo`,
+  `api-tamanho-lote`, `api-espera-lote-s`, `api-timeout-s` e `api-tentativas`
+  (do `config.env`). Argumento novo do pipeline entra aqui e no `config.env`;
+- `environment`: os mesmos valores de `pipeline/deploy.sh`
+  (`serviceAccountEmail` = `SA_DATAFLOW`, `machineType`, `numWorkers` = 1,
+  `maxWorkers` = `DATAFLOW_MAX_WORKERS`, `diskSizeGb`, `tempLocation`,
+  `stagingLocation` e `enableStreamingEngine`).
 
 
 ## Views do painel e dos slides (criadas em `sql/gold/`)
