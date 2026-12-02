@@ -32,12 +32,18 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
+# O disco do Cloud Shell é pequeno: limpa o cache de builds anteriores antes
+# e apaga a cópia local da imagem depois do envio (ela fica no Artifact Registry)
+docker builder prune --all --force >/dev/null
+
 log "Construindo ${IMAGEM} com o Docker local"
 gcloud auth configure-docker "${REGIAO}-docker.pkg.dev" --quiet
 docker build --platform=linux/amd64 --tag="${IMAGEM}" .
 
 log "Enviando a imagem ao Artifact Registry"
 docker push "${IMAGEM}"
+docker image rm "${IMAGEM}" >/dev/null
+docker builder prune --all --force >/dev/null
 
 log "Gravando o template em ${DATAFLOW_TEMPLATE}"
 gcloud dataflow flex-template build "${DATAFLOW_TEMPLATE}" \
