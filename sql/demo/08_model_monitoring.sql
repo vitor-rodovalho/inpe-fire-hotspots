@@ -3,16 +3,19 @@
 -- (set/2026), com o mesmo limiar de decisão de 0,5. Na demo, rodar de novo
 -- enquanto o replay publica mostra a última hora mudando. A última linha conta
 -- os focos sem FRP, que só recebem a estimativa e ficam fora das métricas.
+-- A previsão do streaming é a da API (vw_previsoes). O mês de teste vem do
+-- modelo e da gold_treino de {{DATASET_ORIGEM}}, para a consulta rodar também no
+-- modo teste (DATASET_TESTE=focos_teste), onde só as tabelas do streaming existem.
 -- Executar: bash sql/run_sql.sh sql/demo/08_model_monitoring.sql
 
 WITH
 teste AS (
   SELECT
     'mês de teste (set/2026)' AS periodo,
-    (SELECT COUNT(*) FROM `{{DATASET}}.gold_treino` WHERE conjunto = 'teste') AS focos,
+    (SELECT COUNT(*) FROM `{{DATASET_ORIGEM}}.gold_treino` WHERE conjunto = 'teste') AS focos,
     accuracy AS acuracia, precision AS precisao, recall
-  FROM ML.EVALUATE(MODEL `{{DATASET}}.modelo_foco_intenso`, (
-    SELECT * EXCEPT (conjunto) FROM `{{DATASET}}.gold_treino` WHERE conjunto = 'teste'))
+  FROM ML.EVALUATE(MODEL `{{DATASET_ORIGEM}}.modelo_foco_intenso`, (
+    SELECT * EXCEPT (conjunto) FROM `{{DATASET_ORIGEM}}.gold_treino` WHERE conjunto = 'teste'))
 ),
 previsoes AS (
   SELECT * FROM `{{DATASET}}.vw_previsoes`
