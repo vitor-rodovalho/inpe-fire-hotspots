@@ -107,3 +107,30 @@ def test_api_fora_do_ar_nao_perde_focos(arquivo_do_replay, tmp_path, monkeypatch
 def test_recusa_lote_acima_do_limite_do_contrato(arquivo_do_replay, tmp_path, duble) -> None:
     with pytest.raises(SystemExit):
         rodar(arquivo_do_replay, tmp_path / "saida", duble.url, f"--api-tamanho-lote={inference.MAX_ITENS_LOTE + 1}")
+
+
+def test_aceita_os_nomes_de_parametro_do_flex_template(arquivo_do_replay, tmp_path, duble) -> None:
+    """O Flex Template passa --api_url, --api_tamanho_lote... (com "_", como no metadata.json)."""
+    saida = tmp_path / "saida"
+    main.main(
+        [
+            "--runner=FnApiRunner",
+            f"--entrada={arquivo_do_replay}",
+            f"--saida-local={saida}",
+            f"--referencias={REFERENCIAS}",
+            f"--api_url={duble.url}",
+            "--api_tamanho_lote=2",
+        ]
+    )
+    assert max(duble.tamanhos_dos_lotes) <= 2
+    assert sum(duble.tamanhos_dos_lotes) == QTD_FOCOS
+
+
+def test_metadata_do_template_tem_as_opcoes_do_main() -> None:
+    """Todo parâmetro do metadata.json precisa ser uma opção que o main.py entende."""
+    with open("metadata.json", encoding="utf-8") as arquivo:
+        nomes = [parametro["name"] for parametro in json.load(arquivo)["parameters"]]
+    argumentos = [f"--{nome}=1" for nome in nomes]  # 1 serve para texto, inteiro e decimal
+    conhecidos, desconhecidos = main.criar_parser().parse_known_args(argumentos)
+    assert desconhecidos == []
+    assert {"projeto", "api_url"} <= set(vars(conhecidos))

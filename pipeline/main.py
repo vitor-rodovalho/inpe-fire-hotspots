@@ -40,7 +40,6 @@ from apache_beam.transforms import window
 from apache_beam.transforms.deduplicate import DeduplicatePerKey
 from apache_beam.transforms.trigger import AccumulationMode, AfterProcessingTime, AfterWatermark
 from apache_beam.utils.timestamp import Duration
-
 from focos_stream import cleaning, references
 from focos_stream.beam_transforms import (
     CONTADOR_SATELITE_FORA_DA_TABELA,
@@ -186,8 +185,18 @@ def construir_pipeline(p, entrada, gravar, satelites, limiares, inferir, tamanho
     )
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def criar_parser() -> argparse.ArgumentParser:
+    """
+    Opções do pipeline. As que não estão aqui seguem para o Beam (runner, region...).
+
+    As opções --api-* também aceitam "_" no lugar de "-", porque o Flex Template
+    passa os parâmetros com os nomes do metadata.json, que usa "_".
+    allow_abbrev=False: sem isso, o --project que o Flex Template passa ao Beam
+    seria lido como uma abreviação de --projeto.
+    """
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False
+    )
     parser.add_argument("--projeto", default=PROJECT_ID, help="projeto GCP (padrão: PROJECT_ID)")
     parser.add_argument("--dataset", default=DATASET)
     parser.add_argument("--assinatura", default=ASSINATURA, help="nome curto da assinatura do Pub/Sub")
@@ -198,15 +207,27 @@ def main(argv=None):
     )
     parser.add_argument("--entrada", help="arquivo .jsonl de replay_pubsub.py --saida, no lugar do Pub/Sub")
     parser.add_argument("--saida-local", help="pasta onde gravar as tabelas em .jsonl, no lugar do BigQuery")
-    parser.add_argument("--api-url", default=API_URL, help="URL base da API de previsão (padrão: API_URL)")
-    parser.add_argument("--api-segredo", default=SEGREDO_API_TOKEN, help="segredo do Secret Manager com o token")
-    parser.add_argument("--api-tamanho-lote", type=int, default=API_TAMANHO_LOTE, help="focos por requisição")
+    parser.add_argument("--api-url", "--api_url", default=API_URL, help="URL base da API de previsão (padrão: API_URL)")
     parser.add_argument(
-        "--api-espera-lote-s", type=float, default=API_ESPERA_LOTE_S, help="tempo máximo para fechar um lote"
+        "--api-segredo", "--api_segredo", default=SEGREDO_API_TOKEN, help="segredo do Secret Manager com o token"
     )
-    parser.add_argument("--api-timeout-s", type=float, default=API_TIMEOUT_S)
-    parser.add_argument("--api-tentativas", type=int, default=API_TENTATIVAS)
-    args, opcoes_beam = parser.parse_known_args(argv)
+    parser.add_argument(
+        "--api-tamanho-lote", "--api_tamanho_lote", type=int, default=API_TAMANHO_LOTE, help="focos por requisição"
+    )
+    parser.add_argument(
+        "--api-espera-lote-s",
+        "--api_espera_lote_s",
+        type=float,
+        default=API_ESPERA_LOTE_S,
+        help="tempo máximo para fechar um lote",
+    )
+    parser.add_argument("--api-timeout-s", "--api_timeout_s", type=float, default=API_TIMEOUT_S)
+    parser.add_argument("--api-tentativas", "--api_tentativas", type=int, default=API_TENTATIVAS)
+    return parser
+
+
+def main(argv=None):
+    args, opcoes_beam = criar_parser().parse_known_args(argv)
 
     offline = bool(args.entrada or args.saida_local)
     if offline and not (args.entrada and args.saida_local):

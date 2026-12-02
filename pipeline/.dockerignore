@@ -1,0 +1,14 @@
+# Só main.py, setup.py e focos_stream/ entram na imagem do Flex Template
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+tests/
+dados/
+*.md
+*.sh
+*.json
+requirements*.txt
+ruff.toml
+api_falsa.py

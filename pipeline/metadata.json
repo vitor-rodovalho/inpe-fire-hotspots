@@ -1,0 +1,67 @@
+{
+  "name": "focos-streaming",
+  "description": "Focos de calor do INPE: le o Pub/Sub, valida, limpa, deduplica, pede a previsao de cada foco a API (POST /predict/lote) e grava a Silver, os erros e os agregados de 1 h no BigQuery.",
+  "parameters": [
+    {
+      "name": "projeto",
+      "label": "Projeto GCP",
+      "helpText": "Projeto do dataset e da assinatura. Exemplo: inpe-fire-hotspots",
+      "regexes": ["^[a-z][a-z0-9-]{4,28}[a-z0-9]$"]
+    },
+    {
+      "name": "api_url",
+      "label": "URL da API de previsao",
+      "helpText": "URL base do Cloud Run, sem a rota. Exemplo: https://api-foco-intenso-21360820866.us-central1.run.app",
+      "regexes": ["^https://[^\\s/]+$"]
+    },
+    {
+      "name": "dataset",
+      "label": "Dataset do BigQuery",
+      "helpText": "Onde ficam as tabelas de sql/streaming/ e as de referencia. Padrao: focos. Para teste: focos_teste",
+      "isOptional": true,
+      "regexes": ["^[A-Za-z0-9_]+$"]
+    },
+    {
+      "name": "assinatura",
+      "label": "Assinatura do Pub/Sub",
+      "helpText": "Nome curto da assinatura. Padrao: focos-replay-dataflow. Para teste: focos-replay-teste-dataflow",
+      "isOptional": true,
+      "regexes": ["^[A-Za-z][A-Za-z0-9._~%+-]{2,254}$"]
+    },
+    {
+      "name": "api_segredo",
+      "label": "Segredo com o token da API",
+      "helpText": "Nome do segredo no Secret Manager, lido pelo worker. Padrao: api-foco-intenso-token",
+      "isOptional": true,
+      "regexes": ["^[A-Za-z0-9_-]+$"]
+    },
+    {
+      "name": "api_tamanho_lote",
+      "label": "Focos por requisicao",
+      "helpText": "De 1 a 500 (limite da API). Padrao: 200",
+      "isOptional": true,
+      "regexes": ["^[1-9][0-9]{0,2}$"]
+    },
+    {
+      "name": "api_espera_lote_s",
+      "label": "Espera maxima para fechar um lote (s)",
+      "helpText": "Padrao: 2",
+      "isOptional": true,
+      "regexes": ["^[0-9]+(\\.[0-9]+)?$"]
+    },
+    {
+      "name": "api_timeout_s",
+      "label": "Timeout de cada chamada a API (s)",
+      "helpText": "Padrao: 10",
+      "isOptional": true,
+      "regexes": ["^[0-9]+(\\.[0-9]+)?$"]
+    },
+    {
+      "name": "api_tentativas",
+      "label": "Tentativas por lote",
+      "helpText": "Padrao: 3",
+      "isOptional": true,
+      "regexes": ["^[1-9]$"]
+    }
+  ]
+}
