@@ -32,7 +32,7 @@ Os arquivos que criam tabelas terminam com uma consulta de conferência.
 | 12 | `modelo/01_modelo_foco_intenso.sql` | `modelo_foco_intenso` (boosted tree, registrado no Vertex AI) | 10 | Previsões, API (export) |
 | 13 | `modelo/02_baseline_logistica.sql` | `baseline_logistica` | 10 | Avaliação |
 | 14 | `modelo/03_avaliacao.sql`, `04_roc_curve.sql` e `05_importancia_variaveis.sql` | (métricas do mês de teste e importância das variáveis) | 12, 13 | `docs/model_metrics.md`, `docs/model_results.md` |
-| 15 | `streaming/04_colunas_inferencia.sql` | colunas da inferência na `silver_focos_streaming` | 7 | Dataflow grava, views |
+| 15 | `streaming/04_silver_colunas_inferencia.sql` | colunas da inferência na `silver_focos_streaming` | 7 | Dataflow grava, views |
 | 16 | `ops/` | `inferencias_reprocessadas`, `ops_saude`, `ops_replays` | - | DAGs do Airflow gravam, views |
 | 17 | `gold/02_vw_previsoes.sql` | `vw_previsoes` (previsão da API gravada pelo Dataflow ou pela reinferência) | 4, 6, 15, 16 | Monitoramento, janelas, demo |
 | 18 | `gold/03_vw_monitoramento.sql` | `vw_monitoramento` (acertos por hora) | 17 | Painel, demo (`demo/08`) |
@@ -56,7 +56,7 @@ bash sql/run_sql.sh sql/silver/02_vw_focos_unificada.sql
 bash sql/run_sql.sh sql/gold/01_gold_treino.sql
 bash sql/run_sql.sh sql/silver/03_check_silver.sql
 bash sql/run_sql.sh sql/modelo/*.sql   # Modelo: confira antes com DRY_RUN=1
-bash sql/run_sql.sh sql/streaming/04_colunas_inferencia.sql sql/ops/*.sql
+bash sql/run_sql.sh sql/streaming/04_silver_colunas_inferencia.sql sql/ops/*.sql
 bash sql/run_sql.sh sql/gold/0[2-8]_vw_*.sql   # Views do Trabalho Final (criar view não lê dados)
 ```
 
