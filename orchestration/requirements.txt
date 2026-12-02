@@ -1,0 +1,4 @@
+# Pacotes que a imagem oficial do Airflow não traz. O resto (providers do
+# Google, requests, clientes do BigQuery, Cloud Run, Dataflow, Monitoring e
+# Secret Manager) já vem nela.
+pytest>=8,<9

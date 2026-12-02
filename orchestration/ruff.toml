@@ -1,0 +1,7 @@
+# Regras fixas, para "ruff check" dar o mesmo resultado em qualquer versão do
+# ruff (as regras padrão mudam entre versões). São as padrão clássicas:
+# erros de sintaxe, nomes indefinidos e imports sem uso. Igual a api/ruff.toml.
+line-length = 120
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
