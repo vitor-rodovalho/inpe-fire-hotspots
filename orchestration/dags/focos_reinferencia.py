@@ -32,7 +32,7 @@ from comum.compat import DAG, AirflowException, AirflowSkipException, Param, get
 # =============================================================================
 # Constantes
 # =============================================================================
-TABELA_PASSAGEM = "inferencias_reprocessadas_lote"  # Recriada a cada execução, lida pelo sql/ops/06
+TABELA_PASSAGEM = "inferencias_reprocessadas_lote"  # Recriada a cada execução, lida pelo sql/ops/consultas/03
 TAMANHO_BLOCO = 50_000  # Focos lidos do BigQuery por vez (uns 50 MB de memória)
 # =============================================================================
 

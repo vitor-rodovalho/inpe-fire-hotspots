@@ -26,9 +26,10 @@ replay de um dia inteiro em produção entram depois da demo.
 O diagrama do [README](../README.md#arquitetura). Em uma frase por peça:
 
 - **Cloud Run Jobs** baixam o dia do INPE e o publicam foco a foco no Pub/Sub.
-- **Dataflow** valida, limpa, deduplica, agrega em janelas de 1 h e, no passo
-  `Inferir`, manda lotes para a **API no Cloud Run**; a previsão volta e é
-  gravada junto do foco na Silver.
+- **Dataflow** valida, limpa e deduplica. Daí saem dois ramos: um agrega em
+  janelas de 1 h; o outro, no passo `Inferir`, manda lotes de até 200 focos ou
+  2 s para a **API no Cloud Run**, e a previsão volta e é gravada junto do foco
+  na Silver.
 - **BigQuery** guarda Bronze, Silver e Gold; as views da Gold juntam a previsão
   do streaming e a da reinferência.
 - **Airflow** numa VM dispara os Jobs, reprocessa o batch, recupera as falhas
@@ -39,11 +40,13 @@ O diagrama do [README](../README.md#arquitetura). Em uma frase por peça:
 
 | Decisão | Por quê |
 |---|---|
-| Lotes de até 200 focos (`/predict/lote`) | Centenas de focos por segundo no replay: uma requisição por foco criaria fila e custo |
-| Janelas de 1 h antes do `Inferir` | O lote perde o horário do evento; a previsão por janela sai de uma view |
+| Lotes de até 200 focos ou 2 s (`/predict/lote`) | Centenas de focos por segundo no replay: uma requisição por foco criaria fila e custo |
+| Janelas de 1 h num ramo separado do `Inferir` | O lote perde o horário do evento; a previsão por janela sai de uma view (`vw_previsoes_janela`), pela hora da detecção |
 | Foco com falha da API não é descartado | Entra com `falha_api` e a DAG `focos_reinferencia` recupera depois |
+| Reinferência numa tabela à parte | O BigQuery recusa `UPDATE` no buffer de streaming; a `vw_previsoes` junta as duas fontes |
 | Modelo exportado para a API | Resposta em memória, sem Vertex AI por requisição; paridade conferida em produção |
 | Airflow numa VM, não Cloud Composer | US$ 1,60 por dia contra US$ 10 a 15 |
+| Token só no Secret Manager | Nunca no Git nem como parâmetro de job: Dataflow, Airflow e painel leem o segredo |
 
 ## Slide 4. Números
 
