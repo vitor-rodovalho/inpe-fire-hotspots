@@ -16,6 +16,9 @@
 # Papéis em recursos específicos (o mínimo, em vez do projeto inteiro):
 #   run.jobsExecutorWithOverrides  nos dois Cloud Run Jobs (argumentos por execução)
 #   run.developer                  só no serviço da API (instâncias mínimas)
+#   artifactregistry.reader        no ARTIFACT_REPO: mudar as instâncias mínimas
+#                                  cria uma revisão nova da API, e o Cloud Run
+#                                  confere se quem pede consegue ler a imagem dela
 #   iam.serviceAccountUser         nas contas da API, do Dataflow e dos Jobs
 #                                  (subir algo que roda como outra conta)
 #   storage.objectAdmin            no bucket: sensor dos arquivos, tabelas
@@ -41,6 +44,7 @@ PAPEIS_PROJETO=(
 )
 PAPEL_EXECUTAR_JOB=roles/run.jobsExecutorWithOverrides
 PAPEL_SERVICO_API=roles/run.developer
+PAPEL_LER_IMAGENS=roles/artifactregistry.reader
 PAPEL_USAR_CONTA=roles/iam.serviceAccountUser
 PAPEL_BUCKET=roles/storage.objectAdmin
 PAPEL_LER_SEGREDO=roles/secretmanager.secretAccessor
@@ -85,6 +89,11 @@ if gcloud run services describe "${CLOUD_RUN_SERVICO}" --region="${REGIAO}" >/de
 else
   echo "  [pulado] o serviço ${CLOUD_RUN_SERVICO} não existe."
 fi
+
+log "Leitura das imagens (${ARTIFACT_REPO})"
+gcloud artifacts repositories add-iam-policy-binding "${ARTIFACT_REPO}" --location="${REGIAO}" \
+  --member="${MEMBRO}" --role="${PAPEL_LER_IMAGENS}" >/dev/null
+echo "  ${PAPEL_LER_IMAGENS} em ${ARTIFACT_REPO}"
 
 log "Uso das contas da API, do Dataflow e dos Jobs"
 for conta in "${CONTAS_USADAS[@]}"; do

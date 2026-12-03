@@ -80,6 +80,9 @@ with DAG(
         body=pedido_template,
         wait_until_finished=False,  # Job de streaming nunca termina
         retries=0,  # Repetir poderia subir dois jobs
+        # Sem isto o operador acrescenta um sufixo aleatório ao nome, e as DAGs
+        # procuram o job pelo nome exato (DATAFLOW_JOB)
+        append_job_name=False,
     )
 
     subir_por_script = BashOperator(
