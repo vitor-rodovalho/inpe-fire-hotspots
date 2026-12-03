@@ -1,5 +1,7 @@
 """Regras de status da focos_saude (docs/contracts.md, seção Operação)."""
 
+import datetime as dt
+
 import pytest
 
 from comum import regras_saude as r
@@ -31,17 +33,40 @@ def test_pubsub_fila(mensagens, idade, rodando, esperado):
 
 
 @pytest.mark.parametrize(
-    "minutos, rodando, dias, esperado",
+    "atraso, rodando, dias, esperado",
     [
         (None, True, [], r.OK),  # Nada publicado recentemente
         (90, False, ["2026-11-29"], r.OK),  # Job desligado: não cobra
+        (0, True, ["2026-11-29"], r.OK),  # Acompanhou a publicação até o fim
         (3, True, ["2026-11-29"], r.OK),
-        (45, True, ["2026-11-29"], r.FALHA),
+        (45, True, ["2026-11-29"], r.FALHA),  # Parou 45 min antes do fim da publicação
         (None, True, ["2026-11-29"], r.FALHA),  # Publicado e nada chegou
     ],
 )
-def test_silver_frescor(minutos, rodando, dias, esperado):
-    assert r.silver_frescor(minutos, rodando, dias, max_minutos=20)["status"] == esperado
+def test_silver_frescor(atraso, rodando, dias, esperado):
+    assert r.silver_frescor(atraso, rodando, dias, max_minutos=20)["status"] == esperado
+
+
+def test_atraso_silver_conta_ate_o_fim_da_publicacao():
+    """O replay terminou e o job seguiu ligado: a Silver parada depois do fim não é atraso."""
+    fim = dt.datetime(2026, 12, 3, 1, 26, 45, tzinfo=dt.timezone.utc)
+    assert r.atraso_silver(fim + dt.timedelta(seconds=14), fim) == 0
+    assert r.atraso_silver(fim - dt.timedelta(minutes=30), fim) == 30
+    assert r.atraso_silver(None, fim) is None
+    # Sem o fim da publicação, a conta vai até agora
+    agora = dt.datetime.now(dt.timezone.utc)
+    assert r.atraso_silver(agora - dt.timedelta(minutes=5), None) == pytest.approx(5, abs=0.2)
+
+
+def test_frescor_depois_do_replay_continua_ok():
+    """O caso de 03/12: o replay terminou às 01:26 e a verificação das 02:00 achou o job ligado.
+
+    O último foco chega à Silver segundos depois do fim da publicação; a regra
+    antiga media até agora (uns 33 min) e acusava falha.
+    """
+    fim = dt.datetime(2026, 12, 3, 1, 26, 45, tzinfo=dt.timezone.utc)
+    atraso = r.atraso_silver(fim + dt.timedelta(seconds=20), fim)
+    assert r.silver_frescor(atraso, True, ["2026-11-06"], max_minutos=20)["status"] == r.OK
 
 
 def test_taxa_falha_api():

@@ -8,6 +8,8 @@ Cada verificação vira um dicionário com as colunas de ops_saude (menos
 dag_run_id e verificado_em, que a DAG completa). Este módulo não importa o Airflow.
 """
 
+import datetime as dt
+
 OK, ALERTA, FALHA = "ok", "alerta", "falha"
 
 # Verificações gravadas pela focos_saude, na ordem do e-mail e do painel
@@ -65,17 +67,38 @@ def pubsub_fila(mensagens: int, idade_s: float | None, job_rodando: bool, idade_
     return linha("pubsub_fila", OK, mensagens, f"{mensagens} mensagens em processamento ({idade})")
 
 
-def silver_frescor(minutos: float | None, job_rodando: bool, dias_recentes: list, max_minutos: float) -> dict:
-    """Só cobra frescor quando há dia publicado nas últimas 24 h e o job está rodando."""
+def atraso_silver(ultimo_ingerido_em: dt.datetime | None, fim_publicacao: dt.datetime | None) -> float | None:
+    """Minutos que a Silver parou antes do fim da publicação: 0 se ela acompanhou até o fim.
+
+    Depois que o replay termina, a Silver para de receber focos, e isso é o
+    esperado. Por isso a conta é até o fim da publicação, e não até agora:
+    medir até agora acusaria falha em todo replay com o job ainda ligado.
+    Sem foco gravado, devolve None.
+    """
+    if ultimo_ingerido_em is None:
+        return None
+    if fim_publicacao is None:
+        fim_publicacao = dt.datetime.now(dt.timezone.utc)
+    return round(max(0.0, (fim_publicacao - ultimo_ingerido_em).total_seconds() / 60), 1)
+
+
+def silver_frescor(atraso_min: float | None, job_rodando: bool, dias_recentes: list, max_minutos: float) -> dict:
+    """Só cobra quando há dia publicado nas últimas 24 h e o job está rodando.
+
+    atraso_min vem de atraso_silver. Mensagens paradas na fila com o job ligado
+    são da pubsub_fila; aqui a pergunta é se a Silver acompanhou a publicação.
+    """
     if not dias_recentes:
-        return linha("silver_frescor", OK, minutos, "nenhum dia publicado nas últimas 24 h")
+        return linha("silver_frescor", OK, atraso_min, "nenhum dia publicado nas últimas 24 h")
     if not job_rodando:
-        return linha("silver_frescor", OK, minutos, "job do Dataflow desligado")
-    if minutos is None:
+        return linha("silver_frescor", OK, atraso_min, "job do Dataflow desligado")
+    if atraso_min is None:
         return linha("silver_frescor", FALHA, None, "dias publicados, mas nenhum foco deles na Silver")
-    if minutos > max_minutos:
-        return linha("silver_frescor", FALHA, minutos, f"último foco gravado há {minutos:.0f} min")
-    return linha("silver_frescor", OK, minutos, f"último foco gravado há {minutos:.0f} min")
+    if atraso_min > max_minutos:
+        return linha(
+            "silver_frescor", FALHA, atraso_min, f"a Silver parou {atraso_min:.0f} min antes do fim da publicação"
+        )
+    return linha("silver_frescor", OK, atraso_min, f"a Silver acompanhou a publicação (atraso de {atraso_min:.0f} min)")
 
 
 def taxa_falha_api(focos: int, falhas: int, colunas_existem: bool, taxa_max: float) -> dict:
