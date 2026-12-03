@@ -62,3 +62,9 @@ def test_replay_nunca_tem_nova_tentativa(dagbag):
 def test_ingestao_e_saude_nunca_rodam_em_paralelo(dagbag):
     for dag_id in ("focos_ingestao_diaria", "focos_saude", "focos_reinferencia"):
         assert dagbag.get_dag(dag_id).max_active_runs == 1
+
+
+def test_template_sobe_com_o_nome_exato_do_job(dagbag):
+    """O estado do Dataflow é lido pelo nome exato; um sufixo deixaria o job invisível às DAGs."""
+    tarefa = dagbag.get_dag("focos_ligar_ambiente").get_task("subir_por_template")
+    assert tarefa.append_job_name is False
