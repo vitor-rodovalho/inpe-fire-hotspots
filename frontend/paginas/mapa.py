@@ -11,7 +11,7 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
-from painel import config, consultas, cores, formato, ui
+from painel import agregados, config, consultas, cores, formato, ui
 
 # =============================================================================
 # Constantes
@@ -21,6 +21,9 @@ CENTRO_BRASIL = {"latitude": -13.5, "longitude": -52.5, "zoom": 3.4}
 RAIO_M = 4000
 LEGENDA_PROBABILIDADES = [0.0, 0.25, 0.5, 0.75, 1.0]
 QTD_MAIS_PROVAVEIS = 10
+ESTILO_MAPA = pdk.map_styles.CARTO_DARK   # Fundo escuro, como o tema; sem chave de API
+ESTILO_DICA = {"backgroundColor": "#1a1613", "color": "#ede6da", "fontSize": "13px",
+               "border": "1px solid #2b2521", "borderRadius": "6px"}
 # =============================================================================
 
 
@@ -56,16 +59,13 @@ def legenda() -> None:
     st.markdown("Probabilidade de ser intenso: " + "".join(itens), unsafe_allow_html=True)
 
 
-def metricas(focos: pd.DataFrame) -> None:
-    com_previsao = focos["probabilidade_intenso"].notna()
+def metricas(totais: dict[str, int]) -> None:
+    """Os números de todos os focos da janela, mesmo os que passam do limite de pontos do mapa."""
     colunas = st.columns(4)
-    colunas[0].metric("Focos recebidos", formato.inteiro(len(focos)))
-    colunas[1].metric("Com previsão", formato.percentual(com_previsao.mean()))
-    colunas[2].metric("Previstos intensos", formato.inteiro(focos["previsto_intenso"].fillna(False).sum()))
-    colunas[3].metric(
-        "Recuperados pela reinferência",
-        formato.inteiro((focos["fonte_previsao"] == "reinferencia").sum()),
-    )
+    colunas[0].metric("Focos recebidos", formato.inteiro(totais["focos"]))
+    colunas[1].metric("Com previsão", formato.percentual(totais["com_previsao"] / totais["focos"]))
+    colunas[2].metric("Previstos intensos", formato.inteiro(totais["previstos_intensos"]))
+    colunas[3].metric("Recuperados pela reinferência", formato.inteiro(totais["reinferencia"]))
 
 
 def mapa(focos: pd.DataFrame) -> None:
@@ -82,8 +82,11 @@ def mapa(focos: pd.DataFrame) -> None:
     dica = {
         "html": "<b>{local}</b><br/>Probabilidade: {probabilidade}<br/>"
         "Satélite: {satelite}<br/>Inferência: {status} {fonte}<br/>Chegou às {chegada} UTC",
+        "style": ESTILO_DICA,
     }
-    deck = pdk.Deck(layers=[camada], initial_view_state=pdk.ViewState(**CENTRO_BRASIL), tooltip=dica)
+    deck = pdk.Deck(
+        layers=[camada], initial_view_state=pdk.ViewState(**CENTRO_BRASIL), tooltip=dica, map_style=ESTILO_MAPA
+    )
     st.pydeck_chart(deck, use_container_width=True, height=560)
 
 
@@ -111,12 +114,13 @@ def painel_ao_vivo(horas: int) -> None:
             f"(consultado às {agora} UTC)"
         )
         return
-    metricas(focos)
+    totais = agregados.totais_focos(focos)
+    metricas(totais)
     mapa(focos)
     legenda()
     aviso_limite = (
-        f" Mostrando os {formato.inteiro(config.LIMITE_PONTOS_MAPA)} mais recentes."
-        if len(focos) >= config.LIMITE_PONTOS_MAPA else ""
+        f" O mapa mostra os {formato.inteiro(len(focos))} mais recentes de {formato.inteiro(totais['focos'])}."
+        if totais["focos"] > len(focos) else ""
     )
     st.caption(f"Atualizado às {agora} UTC, de novo a cada {config.ATUALIZAR_MAPA_S} s.{aviso_limite}")
 
@@ -126,6 +130,10 @@ def painel_ao_vivo(horas: int) -> None:
         mais_provaveis[["estado", "municipio", "satelite", "bioma", "probabilidade_intenso", "frp", "data_hora_gmt"]],
         hide_index=True,
         column_config={
+            "estado": "Estado",
+            "municipio": "Município",
+            "satelite": "Satélite",
+            "bioma": "Bioma",
             "probabilidade_intenso": st.column_config.ProgressColumn(
                 "Probabilidade", format="percent", min_value=0, max_value=1
             ),

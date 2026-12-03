@@ -24,6 +24,11 @@ def focos_recentes() -> pd.DataFrame:
         "probabilidade_intenso": pd.array([0.81, 0.4, None], dtype="Float64"),
         "previsto_intenso": pd.array([True, False, None], dtype="boolean"),
         "fonte_previsao": ["dataflow", "reinferencia", "sem_previsao"],
+        # Totais da janela inteira (OVER () na consulta); aqui, as 3 linhas são a janela toda
+        "total_focos": [3] * 3,
+        "total_com_previsao": [2] * 3,
+        "total_previstos_intensos": [1] * 3,
+        "total_reinferencia": [1] * 3,
     })
 
 

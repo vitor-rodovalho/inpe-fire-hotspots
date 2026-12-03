@@ -1,8 +1,9 @@
 """Cores do painel: a escala da probabilidade no mapa e as cores de status.
 
-A probabilidade usa uma escala sequencial de amarelo claro (baixa) a vermelho
-escuro (alta), interpolada entre ESCALA_PROBABILIDADE. Foco sem previsão fica
-cinza: ele está na Silver, mas a API falhou e a reinferência ainda não passou,
+A probabilidade usa uma escala de "fogo" sobre o mapa escuro, na identidade dos
+slides: ferrugem (baixa), o laranja #ff6a2a (meio) e dourado claro (alta), que
+é o que mais brilha. Foco sem previsão fica num cinza frio, fora da escala
+quente: ele está na Silver, mas a API falhou e a reinferência ainda não passou,
 ou a API recusou o foco.
 """
 
@@ -12,15 +13,15 @@ import math
 # Constantes
 # =============================================================================
 ESCALA_PROBABILIDADE = [
-    (0.0, (255, 237, 160)),
-    (0.5, (253, 141, 60)),
-    (1.0, (189, 0, 38)),
+    (0.0, (150, 84, 52)),
+    (0.5, (255, 106, 42)),
+    (1.0, (255, 226, 160)),
 ]
-COR_SEM_PREVISAO = (150, 150, 150)
-OPACIDADE = 200  # De 0 a 255; um pouco transparente, para os focos sobrepostos aparecerem
+COR_SEM_PREVISAO = (120, 136, 152)
+OPACIDADE = 210  # De 0 a 255; um pouco transparente, para os focos sobrepostos aparecerem
 
-COR_STATUS = {"ok": "#1a9850", "alerta": "#f39c12", "falha": "#d73027"}
-COR_STATUS_DESCONHECIDO = "#7f7f7f"
+COR_STATUS = {"ok": "#8cc084", "alerta": "#f2b544", "falha": "#ff5247"}
+COR_STATUS_DESCONHECIDO = "#847b72"
 # =============================================================================
 
 
