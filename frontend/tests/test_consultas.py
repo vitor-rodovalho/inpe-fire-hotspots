@@ -40,6 +40,12 @@ def test_janelas_filtra_os_dias_pedidos():
     }
 
 
+def test_focos_recentes_conta_os_totais_antes_do_limite():
+    sql, _ = consultas.sql_focos_recentes(3, 500)
+    assert "COUNT(*) OVER () AS total_focos" in sql
+    assert sql.index("OVER ()") < sql.index("LIMIT @limite")
+
+
 def test_focos_recentes_limita_horas_e_pontos():
     _, parametros = consultas.sql_focos_recentes(3, 500)
     assert {p.name: p.value for p in parametros} == {"horas": 3, "limite": 500}

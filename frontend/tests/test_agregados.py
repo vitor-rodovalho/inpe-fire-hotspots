@@ -26,6 +26,19 @@ def test_por_estado_sem_previsao_fica_nulo():
     assert pd.isna(agregados.por_estado(janelas).loc[0, "prob_media"])
 
 
+def test_totais_focos_vem_das_colunas_da_janela_e_nao_das_linhas(focos_recentes):
+    cortado = focos_recentes.assign(total_focos=90_000, total_reinferencia=500)
+    totais = agregados.totais_focos(cortado)
+    assert totais["focos"] == 90_000
+    assert totais["reinferencia"] == 500
+
+
+def test_totais_focos_sem_linhas_da_zero(focos_recentes):
+    assert agregados.totais_focos(focos_recentes.iloc[0:0]) == {
+        "focos": 0, "com_previsao": 0, "previstos_intensos": 0, "reinferencia": 0
+    }
+
+
 def test_totais_refazem_as_contas_pelas_contagens(monitoramento):
     totais = agregados.totais_monitoramento(monitoramento)
     # Acertos de intensos: 0,25 x 20 + 0,2 x 60 = 17

@@ -53,6 +53,21 @@ def test_mapa_mostra_as_metricas_dos_focos(bigquery_falso):
     assert valores["Recuperados pela reinferência"] == "1"
 
 
+def test_mapa_conta_a_janela_inteira_e_nao_o_limite_de_pontos(monkeypatch, bigquery_falso, focos_recentes):
+    # A janela tem 90 mil focos, mas só 3 vieram para o mapa (o LIMIT da consulta)
+    cortado = focos_recentes.assign(
+        total_focos=90_000, total_com_previsao=81_000, total_previstos_intensos=30_000, total_reinferencia=500
+    )
+    monkeypatch.setattr(consultas, "carregar_focos_recentes", lambda *_: cortado)
+    app = rodar("mapa.py")
+    valores = {m.label: m.value for m in app.metric}
+    assert valores["Focos recebidos"] == "90.000"
+    assert valores["Com previsão"] == "90,0%"
+    assert valores["Previstos intensos"] == "30.000"
+    assert valores["Recuperados pela reinferência"] == "500"
+    assert any("os 3 mais recentes de 90.000" in c.value for c in app.caption)
+
+
 def test_mapa_sem_focos_avisa(monkeypatch, bigquery_falso, focos_recentes):
     monkeypatch.setattr(consultas, "carregar_focos_recentes", lambda *_: focos_recentes.iloc[0:0])
     app = rodar("mapa.py")

@@ -15,7 +15,26 @@ COLUNAS_SOMA_JANELA = [
     "qtd_focos", "qtd_com_previsao", "qtd_previstos_intensos",
     "qtd_com_frp", "qtd_intensos_reais", "qtd_previstos_intensos_avaliacao",
 ]
+# Totais da janela que consultas.sql_focos_recentes repete em cada linha
+COLUNAS_TOTAIS_FOCOS = {
+    "focos": "total_focos",
+    "com_previsao": "total_com_previsao",
+    "previstos_intensos": "total_previstos_intensos",
+    "reinferencia": "total_reinferencia",
+}
 # =============================================================================
+
+
+def totais_focos(focos: pd.DataFrame) -> dict[str, int]:
+    """Os totais de todos os focos da janela do mapa, e não só dos que vieram para o mapa.
+
+    A consulta traz no máximo config.LIMITE_PONTOS_MAPA linhas; contar as linhas
+    daria o teto, e não quantos focos chegaram.
+    """
+    if focos.empty:
+        return dict.fromkeys(COLUNAS_TOTAIS_FOCOS, 0)
+    primeira = focos.iloc[0]
+    return {chave: int(primeira[coluna]) for chave, coluna in COLUNAS_TOTAIS_FOCOS.items()}
 
 
 def por_estado(janelas: pd.DataFrame) -> pd.DataFrame:

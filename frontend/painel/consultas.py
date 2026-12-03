@@ -26,11 +26,21 @@ Parametro = bigquery.ScalarQueryParameter
 # SQL (funções puras)
 # -----------------------------------------------------------------------------
 def sql_focos_recentes(horas: int, limite: int) -> tuple[str, list[Parametro]]:
+    """Os focos mais recentes, até o limite de pontos do mapa, com os totais da janela em cada linha.
+
+    As funções com OVER () rodam antes do LIMIT, então os total_* contam todos os
+    focos que chegaram nas últimas horas, e não só os que cabem no mapa. Usam as
+    mesmas colunas da consulta, então o custo não muda.
+    """
     sql = f"""
         SELECT
           lat, lon, estado, municipio, satelite, bioma, frp,
           data_hora_gmt, ingerido_em, status_inferencia,
-          probabilidade_intenso, previsto_intenso, fonte_previsao
+          probabilidade_intenso, previsto_intenso, fonte_previsao,
+          COUNT(*) OVER () AS total_focos,
+          COUNTIF(probabilidade_intenso IS NOT NULL) OVER () AS total_com_previsao,
+          COUNTIF(previsto_intenso) OVER () AS total_previstos_intensos,
+          COUNTIF(fonte_previsao = 'reinferencia') OVER () AS total_reinferencia
         FROM {config.tabela("vw_painel_focos_recentes")}
         WHERE ingerido_em >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL @horas HOUR)
         ORDER BY ingerido_em DESC
