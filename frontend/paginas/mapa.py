@@ -21,6 +21,9 @@ CENTRO_BRASIL = {"latitude": -13.5, "longitude": -52.5, "zoom": 3.4}
 RAIO_M = 4000
 LEGENDA_PROBABILIDADES = [0.0, 0.25, 0.5, 0.75, 1.0]
 QTD_MAIS_PROVAVEIS = 10
+ESTILO_MAPA = pdk.map_styles.CARTO_DARK   # Fundo escuro, como o tema; sem chave de API
+ESTILO_DICA = {"backgroundColor": "#1a1613", "color": "#ede6da", "fontSize": "13px",
+               "border": "1px solid #2b2521", "borderRadius": "6px"}
 # =============================================================================
 
 
@@ -82,8 +85,11 @@ def mapa(focos: pd.DataFrame) -> None:
     dica = {
         "html": "<b>{local}</b><br/>Probabilidade: {probabilidade}<br/>"
         "Satélite: {satelite}<br/>Inferência: {status} {fonte}<br/>Chegou às {chegada} UTC",
+        "style": ESTILO_DICA,
     }
-    deck = pdk.Deck(layers=[camada], initial_view_state=pdk.ViewState(**CENTRO_BRASIL), tooltip=dica)
+    deck = pdk.Deck(
+        layers=[camada], initial_view_state=pdk.ViewState(**CENTRO_BRASIL), tooltip=dica, map_style=ESTILO_MAPA
+    )
     st.pydeck_chart(deck, use_container_width=True, height=560)
 
 
@@ -126,6 +132,10 @@ def painel_ao_vivo(horas: int) -> None:
         mais_provaveis[["estado", "municipio", "satelite", "bioma", "probabilidade_intenso", "frp", "data_hora_gmt"]],
         hide_index=True,
         column_config={
+            "estado": "Estado",
+            "municipio": "Município",
+            "satelite": "Satélite",
+            "bioma": "Bioma",
             "probabilidade_intenso": st.column_config.ProgressColumn(
                 "Probabilidade", format="percent", min_value=0, max_value=1
             ),

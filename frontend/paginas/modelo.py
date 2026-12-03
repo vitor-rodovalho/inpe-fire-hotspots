@@ -71,8 +71,14 @@ if desempenho is not None and not desempenho.empty:
     colunas = st.columns(4)
     colunas[0].metric("Focos inferidos", formato.inteiro(total_focos))
     colunas[1].metric("Falha da API", formato.percentual(desempenho["qtd_falha_api"].sum() / total_focos, 2))
-    colunas[2].metric("Ponta a ponta p50 (mediana por minuto)", f"{formato.decimal(desempenho['latencia_ponta_s_p50'].median(), 1)} s")
-    colunas[3].metric("API por lote p50 (mediana por minuto)", f"{formato.inteiro(desempenho['latencia_api_ms_p50'].median())} ms")
+    colunas[2].metric(
+        "Ponta a ponta p50", f"{formato.decimal(desempenho['latencia_ponta_s_p50'].median(), 1)} s",
+        help="Mediana, entre os minutos, do p50 de cada minuto",
+    )
+    colunas[3].metric(
+        "API por lote p50", f"{formato.inteiro(desempenho['latencia_api_ms_p50'].median())} ms",
+        help="Mediana, entre os minutos, do p50 de cada minuto",
+    )
     st.caption("Latência ponta a ponta: da publicação no Pub/Sub até a resposta da API chegar ao Dataflow.")
     st.line_chart(
         desempenho.rename(columns={"latencia_ponta_s_p50": "p50", "latencia_ponta_s_p95": "p95"}),

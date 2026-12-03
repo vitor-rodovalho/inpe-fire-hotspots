@@ -15,6 +15,20 @@ T = TypeVar("T")
 
 ERROS_BIGQUERY = (erros_google.GoogleAPICallError, erros_google.RetryError, erros_autenticacao.GoogleAuthError)
 
+# O que o tema do .streamlit/config.toml não cobre: o código em linha, que o
+# tema escuro pinta de verde, fica no laranja claro da paleta dos slides.
+ESTILO = """
+<style>
+  :not(pre) > code { color: #ffb38a !important; }
+</style>
+"""
+
+
+def estilo() -> None:
+    """Aplica o ESTILO. Vai no app.py, que roda antes de cada página."""
+    st.markdown(ESTILO, unsafe_allow_html=True)
+
+
 
 def carregar(funcao: Callable[..., T], *argumentos) -> T | None:
     """Roda uma consulta do painel. Se o BigQuery falhar, mostra o erro e devolve None.

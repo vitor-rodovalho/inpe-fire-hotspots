@@ -9,6 +9,31 @@ gatherUsageStats = false   # Sem telemetria do Streamlit
 [client]
 toolbarMode = "viewer"     # Esconde o menu de desenvolvedor de quem vê o painel
 
+# Cores dos slides (docs/entrega/trabalho_final_pdm.html): fundo quase preto,
+# texto creme e laranja de destaque. As fontes são as padrão do Streamlit.
 [theme]
-base = "light"
-primaryColor = "#bd0026"   # O vermelho do topo da escala de probabilidade
+base = "dark"
+primaryColor = "#ff6a2a"
+backgroundColor = "#0c0b0a"
+secondaryBackgroundColor = "#1a1613"
+textColor = "#ede6da"
+linkColor = "#ff6a2a"
+borderColor = "#2b2521"
+dataframeBorderColor = "#2b2521"
+dataframeHeaderBackgroundColor = "#14110f"
+codeBackgroundColor = "#14110f"
+showWidgetBorder = true
+baseRadius = "0.5rem"
+orangeColor = "#ff6a2a"
+orangeTextColor = "#ff6a2a"
+redColor = "#ff5247"
+yellowColor = "#f2b544"
+greenColor = "#8cc084"
+grayColor = "#847b72"
+# Séries dos gráficos: laranja, creme e os tons de apoio da apresentação
+chartCategoricalColors = ["#ff6a2a", "#ede6da", "#8a7f74", "#ffb38a", "#c2552a"]
+
+[theme.sidebar]
+backgroundColor = "#121010"
+secondaryBackgroundColor = "#1d1916"
+borderColor = "#2b2521"

@@ -9,9 +9,12 @@ import logging
 
 import streamlit as st
 
+from painel import ui
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 st.set_page_config(page_title="Focos de calor do INPE", page_icon=":material/local_fire_department:", layout="wide")
+ui.estilo()
 
 paginas = [
     st.Page("paginas/mapa.py", title="Mapa ao vivo", icon=":material/map:", default=True),
