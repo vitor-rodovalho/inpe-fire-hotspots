@@ -11,7 +11,7 @@ em relação à última linha dela: passa a `falha` (`[focos][FALHA]`) ou sai de
 | `api_health` | `GET /health` da API (timeout de 30 s, por causa do cold start) | Não responde 200 |
 | `dataflow_estado` | Job `focos-streaming` ativo | Nunca: desligar é escolha; quem acusa é a fila |
 | `pubsub_fila` | Mensagens e idade na assinatura `focos-replay-dataflow` | Mensagens esperando sem job rodando |
-| `silver_frescor` | Minutos desde o último foco dos dias publicados nas últimas 24 h | Job rodando e Silver parada |
+| `silver_frescor` | Minutos que a Silver parou antes do fim da publicação, nos dias publicados nas últimas 24 h | Job rodando e Silver parada antes do fim do replay |
 | `taxa_falha_api` | Fração de `falha_api` na última hora | Acima de `SAUDE_TAXA_FALHA_MAX` |
 | `job_download`, `job_replay` | Última execução dos Cloud Run Jobs | Última execução falhou |
 
@@ -87,15 +87,21 @@ with DAG(
 
     @task
     def dias_publicados() -> dict:
-        """Dias publicados no tópico de produção nas últimas 24 h (para frescor e taxa de falha).
+        """Dias publicados no tópico de produção nas últimas 24 h e o fim da última publicação.
 
+        Os dias servem ao frescor e à taxa de falha; o fim da publicação, ao frescor.
         Um erro aqui não derruba as verificações: elas registram a falha com o motivo.
         """
         try:
-            dias = bigquery.consultar("sql/ops/consultas/08_dias_publicados_recentes.sql")[0]["dias"] or []
-            return {"dias": [dia.isoformat() for dia in dias], "erro": None}
+            resultado = bigquery.consultar("sql/ops/consultas/08_dias_publicados_recentes.sql")[0]
+            fim = resultado["fim_publicacao"]
+            return {
+                "dias": [dia.isoformat() for dia in resultado["dias"] or []],
+                "fim_publicacao": fim.isoformat() if fim else None,
+                "erro": None,
+            }
         except Exception as erro:  # noqa: BLE001
-            return {"dias": [], "erro": f"não foi possível ler ops_replays: {erro}"}
+            return {"dias": [], "fim_publicacao": None, "erro": f"não foi possível ler ops_replays: {erro}"}
 
     @task
     def pubsub_fila(estado_job: dict) -> dict:
@@ -112,14 +118,14 @@ with DAG(
             if publicados["erro"]:
                 raise RuntimeError(publicados["erro"])
             dias = publicados["dias"]
-            minutos = None
+            atraso = None
             if dias:
                 datas = [dt.date.fromisoformat(dia) for dia in dias]
                 ultimo = bigquery.consultar("sql/ops/consultas/06_frescor_silver.sql", {"dias": datas})[0]["ultimo_ingerido_em"]
-                if ultimo is not None:
-                    minutos = round((dt.datetime.now(dt.timezone.utc) - ultimo).total_seconds() / 60, 1)
+                fim = publicados["fim_publicacao"]
+                atraso = regras_saude.atraso_silver(ultimo, dt.datetime.fromisoformat(fim) if fim else None)
             return regras_saude.silver_frescor(
-                minutos, estado_job["valor"] == 1, dias, config.decimal("SAUDE_FRESCOR_MAX_MIN")
+                atraso, estado_job["valor"] == 1, dias, config.decimal("SAUDE_FRESCOR_MAX_MIN")
             )
 
         return _protegida("silver_frescor", coletar)

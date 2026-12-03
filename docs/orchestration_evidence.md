@@ -62,11 +62,13 @@ ORDER BY verificacao, status;
 A janela cobre 1 h 32 min de 03/12, o tempo que a VM ficou ligada até esta
 coleta.
 
-A falha da `silver_frescor` às 02:00 vem da regra dela. Enquanto o job está
-ligado e houve dia publicado nas últimas 24 h, ela espera foco novo na Silver
-a cada 20 min (`SAUDE_FRESCOR_MAX_MIN`). O replay de 06/11 terminou às 01:26,
-o job continuou ligado sem nada novo para gravar, e a verificação das 02:00
-passou do limite. Por isso o ambiente é desligado logo depois de cada replay.
+A falha da `silver_frescor` às 02:00 foi um alarme falso da regra desta
+coleta, que media os minutos do último foco na Silver até a hora da
+verificação. O replay de 06/11 terminou às 01:26 UTC, o job continuou ligado sem
+nada novo para gravar, e a verificação das 02:00 passou dos 20 min
+(`SAUDE_FRESCOR_MAX_MIN`). Depois dela, a regra passou a medir quanto a Silver
+parou antes do fim da publicação. Com a regra nova, essa verificação daria
+`ok`, com atraso de 0 min (teste `test_frescor_depois_do_replay_continua_ok`).
 
 
 ## 3. Alerta por e-mail

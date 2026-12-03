@@ -213,7 +213,7 @@ As consultas que só as DAGs usam ficam em `sql/ops/consultas/`, para
 | `api_health` | Milissegundos do `GET /health` (timeout de 30 s) | HTTP 200 = `ok`; senão `falha` |
 | `dataflow_estado` | 1 = job `focos-streaming` ativo, 0 = não | Sempre `ok` (desligar é uma escolha); quem acusa problema é a fila |
 | `pubsub_fila` | Mensagens não entregues na assinatura `focos-replay-dataflow` | Vazia = `ok`; com mensagens e job desligado = `falha`; job rodando e mensagem mais antiga acima de `SAUDE_FILA_IDADE_MAX_S` = `alerta` |
-| `silver_frescor` | Minutos desde o último foco gravado, nos dias publicados nas últimas 24 h | Sem replay recente ou job desligado = `ok`; acima de `SAUDE_FRESCOR_MAX_MIN` = `falha` |
+| `silver_frescor` | Minutos que a Silver parou antes do fim da publicação (0 se acompanhou até o fim), nos dias publicados nas últimas 24 h | Sem replay recente ou job desligado = `ok`; nenhum foco na Silver ou acima de `SAUDE_FRESCOR_MAX_MIN` = `falha` |
 | `taxa_falha_api` | Fração de `falha_api` na última hora | Acima de `SAUDE_TAXA_FALHA_MAX` = `falha`; sem as colunas de inferência = `ok` com o motivo no detalhe |
 | `job_download` | Horas desde o último download com sucesso | Última execução falhou = `falha`; acima de `SAUDE_DOWNLOAD_MAX_H` = `alerta` |
 | `job_replay` | Horas desde a última execução com sucesso | Última execução falhou = `falha` |
